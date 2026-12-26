@@ -1,0 +1,28 @@
+name: CauliGlyph tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  optical:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Test PNG batch CLI
+        run: |
+          node cli.cjs send README.md frames 3
+          node cli.cjs receive frames restored.md
+          node -e "const fs=require('node:fs');require('node:assert/strict').deepEqual(fs.readFileSync('README.md'),fs.readFileSync('restored.md'))"
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: CauliGlyph-offline
+          path: dist/CauliGlyph.html
+          if-no-files-found: error

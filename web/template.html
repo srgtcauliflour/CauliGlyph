@@ -1,0 +1,69 @@
+<!doctype html><html lang="en-AU"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'">
+<title>CauliGlyph • Optical lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#eaf2f3;background:#0b121a;font:15px/1.5 system-ui,sans-serif;--a:#85dcff;--b:#94a9bc;--l:#304050}
+main{max-width:1090px;margin:auto;padding:0 26px 40px}header,.row,nav,.actions,.group{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{padding:23px 0;border-bottom:1px solid var(--l)}header strong{display:flex;align-items:center;gap:10px;font-size:24px;letter-spacing:-1px}
+small,.tag,dt{font:600 11px/1.4 monospace;text-transform:uppercase;letter-spacing:1.1px;color:var(--b)}
+.tag{color:var(--a)}.group{padding:24px 0}h1,h2,p,dl,dd{margin:0}h1{font-size:clamp(26px,3.8vw,40px);line-height:1.2;letter-spacing:-.04em}
+h2{font-size:20px;letter-spacing:-.5px}p{color:#adc0ce;font-size:14px;margin:7px 0 0}nav{background:#192634;border-radius:12px;padding:4px;gap:3px}
+button,a,select,input,textarea{font:inherit;color:inherit;border:none;border-radius:9px}
+button,a{cursor:pointer;background:#253746;font-weight:600;padding:11px 16px;text-decoration:none;text-align:center;font-size:14px}
+nav button{background:transparent;padding:10px 22px;color:#b4c4d4}
+button[aria-pressed=true],.main{background:var(--a);color:#0a3023}
+button:hover,a:hover{filter:brightness(1.12)}button:disabled{opacity:.5;cursor:auto}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+article{padding:23px;background:#14202c;border:1px solid #273746;border-radius:18px;min-width:0}
+label,summary{display:block;font-size:13px;font-weight:600;color:#c1d3df;margin:14px 0 6px}
+select,input,textarea{width:100%;padding:10px 12px;background:#0c161f;border:1px solid var(--l);font-size:14px}
+select{cursor:pointer}input[type=file]{font-size:13px}input::file-selector-button{background:#243747;border:none;border-radius:5px;padding:7px 10px;color:white;margin-right:10px;cursor:pointer}
+textarea{font:13px/1.45 monospace;word-break:break-all;resize:vertical;min-height:90px}
+summary{cursor:pointer;color:var(--a);display:list-item}input[type=checkbox]{width:auto;accent-color:var(--a)}
+.link{color:var(--a);font-size:13px;padding:3px 0;background:transparent}.actions{margin-top:16px;flex-wrap:wrap}.actions>*{flex:1;white-space:nowrap}
+dl{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:17px 0 0;border-top:1px solid var(--l);margin-top:19px}
+dd{font-size:18px;font-weight:650;letter-spacing:-.4px;overflow-wrap:anywhere}dt{font-size:10px}
+canvas{display:block;width:100%;max-width:448px;margin:17px auto 12px;border-radius:6px;image-rendering:pixelated}
+#preview select{width:auto;padding:7px 10px}#info,#result{color:var(--a);overflow-wrap:anywhere}
+#progress{background:#0c161f;border-radius:10px;padding:16px;margin:14px 0;overflow-wrap:anywhere}
+#err{color:#ffc6ac;background:#522e27;padding:12px;border-radius:9px;margin-bottom:14px}
+footer{color:var(--b);font-size:13px;margin-top:22px}footer p{margin-top:10px;font-size:13px;color:var(--b)}
+[hidden]{display:none!important}
+@media(max-width:760px){main{padding:0 14px 25px}.grid{grid-template-columns:1fr}.group{align-items:stretch;flex-direction:column;padding:16px 0}nav button{flex:1}article{padding:16px}header{padding:14px 0}header strong{font-size:21px}small{font-size:10px}.actions>*{padding:10px 12px}}
+</style>
+<main>
+<header><strong><svg aria-hidden="true" viewBox="0 0 40 40" width="36" height="36"><rect width="40" height="40" rx="10" fill="#85dcff"/><path fill="#102b26" d="M8 8h24v7H15v10h17v7H8z"/><path fill="#19886d" d="M19 17h6v6h-6zm9 0h6v6h-6z"/></svg>CauliGlyph</strong><small>SrgtCauliflour &nbsp; / &nbsp; 0.3</small></header>
+<div class="group"><div><h1>Optical transfer lab</h1><p>Turn any bytes into colour frames and recover them offline.</p></div><nav><button id="make" aria-pressed="true">Encode</button><button id="read" aria-pressed="false">Decode</button></nav></div>
+<div id="err" role="alert" hidden></div>
+<section class="grid" id="send">
+<article>
+<div class="row"><h2>Source</h2><button id="demo" class="link">Load sample</button></div>
+<label for="source">Choose a file or use the text below</label><input id="source" type="file">
+<label for="note">Plain text · UTF-8</label><textarea id="note" spellcheck="false"></textarea>
+
+<div class="actions"><button id="build" class="main">Generate frames</button></div>
+<dl><div><dt>Payload</dt><dd id="orig">—</dd></div><div><dt>Capacity</dt><dd id="size">—</dd></div><div><dt>Frames</dt><dd id="frames">—</dd></div></dl>
+<p>To transport a CauliCore capsule, choose it as the source file. The receiver will recover the capsule byte for byte.</p>
+<details><summary>Standard QR for short ASCII text</summary><p id="qrNote"></p><canvas id="qr" hidden></canvas></details></article>
+<article id="preview">
+<div class="row"><h2>Optical frame</h2><select id="depth" aria-label="Frame colour depth"><option value="3">8 colours</option><option value="2">4 colours</option><option value="1">Black &amp; white</option></select></div>
+<canvas id="frame" aria-label="CauliGlyph encoded frame" hidden></canvas>
+<p id="cap"></p><div class="actions" id="pager" hidden><button id="prev">Previous</button><button id="play">Play</button><button id="next">Next</button></div>
+<div class="actions"><button id="image" class="main">Save PNG</button><button id="verify">Test decode</button></div>
+<p role="status" id="proof"></p><p>Open the saved image in CauliGlyph’s Decode tab. A regular QR scanner cannot read these colour frames.</p>
+</article></section>
+<section class="grid" id="receive" hidden>
+<article><div class="row"><h2>Read a transfer</h2><button class="link" id="reset">Reset</button></div>
+<label for="photos">Frame images · one or more in any order</label><input id="photos" type="file" accept="image/*" multiple>
+<p>Start with a PNG. For a photo, include the four corner squares, centre the image and fill the view.</p>
+<div class="actions"><button id="scan" class="main">Read images</button></div>
+</article>
+<article><h2>Reassembled file</h2><div id="progress" role="status">Waiting for images</div>
+<p id="result" role="status"></p><textarea aria-label="Verified UTF-8 preview" id="plainPreview" rows="7" readonly hidden></textarea>
+<div class="actions"><button id="save" class="main" hidden>Save verified bytes</button></div>
+<p>The output preserves the original bytes. For a CauliCore capsule, load the saved file into CauliCore to reconstruct the original.</p></article></section>
+<footer><span class="tag">● Offline</span><p>Unencrypted. A transfer requires every frame. Keep all four corners visible and avoid glare. The colour reader is experimental.</p></footer>
+</main>
+<script>
+/*BUNDLE*/
+</script></html>

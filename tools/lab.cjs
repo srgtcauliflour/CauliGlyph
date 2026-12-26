@@ -1,0 +1,7 @@
+const fs=require('node:fs'),path=require('node:path');
+const root=path.resolve(__dirname,'..');
+const load=file=>fs.readFileSync(path.join(root,file),'utf8');
+const scripts=['cauliglyph.js', 'web/ui.js'].map(load).join('\n');
+const html=load('web/template.html').replace('/*BUNDLE*/',()=>scripts.replace(/<\/script/gi,'<\\/script'));
+fs.mkdirSync(path.join(root,'dist'),{recursive:true});
+fs.writeFileSync(path.join(root,'dist','CauliGlyph.html'),html);
