@@ -40,10 +40,13 @@ footer{color:var(--b);font-size:13px;margin-top:22px}footer p{margin-top:10px;fo
 #timing{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:12px}
 #timing label{margin:0}
 #preview.expanded{position:fixed;inset:0;z-index:2;background:#0b121a;overflow:auto;display:flex;flex-direction:column;align-items:center;border:0;border-radius:0;padding:12px}
-#preview.expanded canvas{width:min(94vw,calc(100dvh - 168px));max-width:none;min-width:200px;margin:auto}
+#preview.expanded canvas{max-width:none;min-width:200px;margin:auto}
 #preview.expanded .row,#preview.expanded #proof,#preview.expanded #timing,#preview.expanded #image,#preview.expanded #verify{display:none}
 #preview.expanded .actions{margin:6px auto;max-width:520px;width:100%}
+#playState{display:block;text-align:center;font:600 14px system-ui;color:#ffd28a;margin:5px 0}
+#playState[data-active=true]{color:#85f4c5}
 #preview.expanded #cap{text-align:center}
+#preview.expanded canvas{width:min(94vw,calc(100dvh - 200px));flex-shrink:0}
 #liveActions{flex-wrap:wrap}
 #liveActions button{min-width:0;white-space:normal}
 @media(max-width:420px){.actions>*{white-space:normal}#preview .row{flex-wrap:wrap}#preview.expanded #cap{font-size:12px}}
@@ -58,14 +61,14 @@ footer{color:var(--b);font-size:13px;margin-top:22px}footer p{margin-top:10px;fo
 <label for="source">Choose a file or use the text below</label><input id="source" type="file">
 <label for="note">Plain text · UTF-8</label><textarea id="note" spellcheck="false"></textarea>
 
-<div class="actions"><button id="build" class="main">Generate frames</button><button id="sequence">Multi-frame demo</button></div>
+<div class="actions"><button id="build" class="main">Generate frames</button><button id="sequence">Play demo</button></div>
 <dl><div><dt>Payload</dt><dd id="orig">—</dd></div><div><dt>Capacity</dt><dd id="size">—</dd></div><div><dt>Frames</dt><dd id="frames">—</dd></div></dl>
 <p>To transport a CauliCore capsule, choose it as the source file. The receiver will recover the capsule byte for byte.</p>
 <details><summary>Standard QR for short ASCII text</summary><p id="qrNote"></p><canvas id="qr" hidden></canvas></details></article>
 <article id="preview">
 <div class="row"><h2>Optical frame</h2><select id="depth" aria-label="Frame colour depth"><option value="3">8 colours</option><option value="2">4 colours</option><option value="1">Black &amp; white</option></select></div>
 <canvas id="frame" aria-label="CauliGlyph encoded frame" hidden></canvas>
-<p id="cap"></p>
+<p id="cap"></p><strong id="playState" hidden></strong>
 <div id="timing" hidden><label for="dwell">Time per frame</label><select id="dwell"><option value="1000">1 second</option><option value="650" selected>650 ms</option><option value="400">400 ms</option><option value="250">250 ms</option></select></div>
 <div class="actions" id="pager" hidden><button id="prev">Previous</button><button id="play">Play</button><button id="next">Next</button></div>
 <div class="actions"><button id="image" class="main">Save PNG</button><button id="verify">Test decode</button><button id="expand" hidden>Enlarge</button></div>

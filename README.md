@@ -21,7 +21,7 @@ To try a photo, fill the view with the frame on a flat display and leave the whi
 ## Send a sequence and scan it
 
 1. Open the generated **CauliGlyph.html** on the sender and receiver in browsers that run JavaScript and support Web Crypto. The page has no network dependencies.
-2. On the sender choose **Multi-frame demo** with **8 colours** for a five-frame, 10,272-byte test. Alternatively choose a file and **Generate frames**. Use **Enlarge** and **Play**. Single frames can stay still.
+2. On the sender select **8 colours** and **Play demo**. The 10,272-byte test opens in large view and loops through five frames automatically. Check for **Playing** and changing frame numbers before recording. Alternatively choose a file and **Generate frames**. Use **Enlarge** and **Play**. Single frames can stay still.
 3. On the receiver choose **Decode → Start camera** and allow video access. Keep all four rings and the white border inside the square. The receiver can join at any frame. Try **1 second** per frame if views are missed. Other settings are 650 ms (default), 400 ms and 250 ms.
 4. Watch the unique count and missing numbers. Leave playback looping until verification. **Stop scanning** releases the camera and keeps partial progress in this tab. Start again, use **Open video** to loop a local recording, or supply still photos to complete the same transfer.
 5. When the digest verifies, capture stops. Choose **Save verified bytes** and restore the extension separately. Use **Reset** for another transfer. Reloading the page discards partial progress.

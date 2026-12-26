@@ -146,14 +146,15 @@ function frameData(values,depth,attempt){
   return {size,index,total,depth,repairs,id:a.slice(12,28),bytes:a.slice(28,28+Math.min(size-index*cap,cap))};
 }
 // Find four isolated dark rings around a light centre, one per quadrant.
-function markers({width:w,height:h,data:d},diag){
+function markers({width:w,height:h,data:d},diag,threshold){
   check(w*h<=5000000&&w>=220&&h>=220&&d.length===4*w*h,'Use a clear, closer view.');
   if(diag){
     diag.stage='markers';
+    diag.markerThreshold=threshold;
     diag.markers=Array.from({length:4},()=>({candidates:0,score:null}));
   }
   const dark=new Uint8Array(w*h),q=new Int32Array(w*h);
-  for(let i=0;i<w*h;i++)dark[i]=d[4*i]+2*d[4*i+1]+d[4*i+2]<272;
+  for(let i=0;i<w*h;i++)dark[i]=d[4*i]+2*d[4*i+1]+d[4*i+2]<4*threshold;
   const pts=[],best=[Infinity,Infinity,Infinity,Infinity];
   for(let i=0;i<dark.length;i++)if(dark[i]){
     let head=0,tail=1,l=w,r=0,t=h,b=0,sx=0,sy=0;
@@ -178,8 +179,7 @@ function markers({width:w,height:h,data:d},diag){
       if(diag)diag.markers[corner].score=score;
     }
   }
-  check(best.every(Number.isFinite),'Could not locate the four corners. Centre the entire frame against a plain background.');
-  return pts;
+  return best.every(Number.isFinite)?pts:null;
 }
 function projection([a,b,c,d]){
   const [i,j]=[b[0]-c[0],b[1]-c[1]],[k,l]=[d[0]-c[0],d[1]-c[1]];
@@ -267,7 +267,11 @@ function recoverPixels(image,points){
   return {image:{width,height,data},points:refined.map(([x,y])=>[x-left,y-top])};
 }
 function readFrame(image,diag,recovery=true){
-  const points=markers(image,diag);
+  // Bright screens and lifted video shadows can put black rings above 68.
+  // Retry only when the first pass could not populate all four quadrants.
+  let points=markers(image,diag,68);
+  if(!points&&recovery)points=markers(image,diag,115);
+  check(points,'Could not locate the four corners. Centre the entire frame against a plain background.');
   // Adjacent marker centres are 100 cells apart. Average all four edges.
   const pitch=points.reduce((sum,[x,y],i)=>{
     const [a,b]=points[(i+1)%4];

@@ -41,7 +41,7 @@ async function liveImport(){
   await node('sequence').onclick();
   if(node('frames').textContent!=='5')throw Error('Expected five demo frames');
   const expected=new TextEncoder().encode(node('note').value);
-  node('expand').click();node('play').click();
+  if(!node('preview').classList.contains('expanded')||node('play').textContent!=='Pause')throw Error('Demo did not start');
   await wait(()=>node('cap').textContent.startsWith('Frame 2 '),'Playback');
   node('play').click();node('expand').click();
   const canvas=document.createElement('canvas');

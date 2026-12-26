@@ -4,7 +4,13 @@ function check(ok,message='Frame did not match the input.'){if(!ok)throw Error(m
 const $=id=>document.getElementById(id);
 const fmt=n=>n.toLocaleString('en-AU');
 let packet,identifier,index=0,total=0,clock,asm=new Assembly(),received,download;
-function stop(){clearInterval(clock);clock=null;$('play').textContent='Play'}
+function playbackStatus(){
+  const state=$('playState');
+  state.hidden=total<2;
+  state.setAttribute('data-active',String(!!clock));
+  state.textContent=clock?'Playing · '+(Number($('dwell').value)||650)+' ms per frame':'Paused · Press Play to continue';
+}
+function stop(){clearInterval(clock);clock=null;$('play').textContent='Play';playbackStatus()}
 function error(message=''){$('err').textContent=message;$('err').hidden=!message}
 async function busy(fn){
   stop();error();
@@ -14,7 +20,7 @@ async function busy(fn){
   finally{for(const el of controls)el.disabled=false}
 }
 function clear(){
-  stop();error();packet=null;total=0;
+  stop();error();packet=null;total=0;playbackStatus();
   for(const id of ['orig','size','frames'])$(id).textContent='—';
   $('frame').hidden=$('qr').hidden=$('pager').hidden=$('timing').hidden=$('expand').hidden=true;
   $('proof').textContent=$('qrNote').textContent='';
@@ -33,6 +39,7 @@ function paint(){
   const r=raster(optical(packet,d,index,identifier)),canvas=$('frame');
   canvas.width=r.width;canvas.height=r.height;canvas.hidden=false;
   canvas.getContext('2d').putImageData(new ImageData(r.data,r.width,r.height),0,0);
+  playbackStatus();
   $('cap').textContent='Frame '+(index+1)+' of '+total+' · '+fmt(cap)+' bytes available per frame';
 }
 
@@ -61,10 +68,14 @@ function tab(read){
 }
 $('make').onclick=()=>tab(false);$('read').onclick=()=>tab(true);
 $('build').onclick=()=>busy(build);$('demo').onclick=demo;
-$('sequence').onclick=()=>{
+$('sequence').onclick=async()=>{
   $('source').value='';
   $('note').value='CauliGlyph • Multi-frame test\n'+'0123456789'.repeat(1024);
-  return busy(build);
+  await busy(build);
+  if(packet&&total>1&&!document.hidden){
+    if(!$('preview').classList.contains('expanded'))$('expand').onclick();
+    $('play').onclick();
+  }
 };
 $('expand').onclick=()=>{
   const large=$('preview').classList.toggle('expanded');
@@ -74,7 +85,7 @@ $('source').onchange=()=>{if($('source').files.length)$('note').value='';clear()
 $('note').oninput=()=>{$('source').value='';clear()};
 $('depth').onchange=()=>{stop();index=0;$('proof').textContent='';paint()};
 $('prev').onclick=()=>{stop();index--;paint()};$('next').onclick=()=>{stop();index++;paint()};
-$('play').onclick=()=>{if(clock)stop();else{$('play').textContent='Pause';clock=setInterval(()=>{index++;paint()},Number($('dwell').value)||650)}};
+$('play').onclick=()=>{if(clock)stop();else{$('play').textContent='Pause';clock=setInterval(()=>{index++;paint()},Number($('dwell').value)||650);playbackStatus()}};
 $('dwell').onchange=()=>{if(clock){stop();$('play').onclick()}};
 $('image').onclick=()=>busy(async()=>{
   requireCode();const blob=await new Promise(resolve=>$('frame').toBlob(resolve,'image/png'));

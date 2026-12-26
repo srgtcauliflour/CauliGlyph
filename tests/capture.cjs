@@ -22,6 +22,16 @@ async function test(){
   assert.equal(repaired.diagnostics.attempts.at(-1).blockRepairs.reduce((s,n)=>s+n),48);
   for(const y of [9,100])for(let j=0;j<3;j++)grid.fill(8,(y+j)*112+16,(y+j)*112+96);
   assert.equal(glyph.inspectOptical(glyph.raster(grid,4)).diagnostics.stage,'calibration');
+  // Simulate a lifted video black level without using private captures.
+  const raised=golden.data.slice();
+  for(let i=0;i<raised.length;i+=4){
+    if(raised[i]===0)raised[i]=raised[i+1]=raised[i+2]=96;
+  }
+  const bright={...golden,data:raised};
+  assert.equal(glyph.inspectOptical(bright,{recovery:false}).diagnostics.stage,'markers');
+  const retry=glyph.inspectOptical(bright);
+  assert.equal(retry.diagnostics.markerThreshold,115);
+  assert.deepEqual(retry.frame,frame);
   golden.data.fill(255);
   const blank=glyph.inspectOptical(golden);
   assert.equal(blank.frame,null);
