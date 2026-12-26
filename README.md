@@ -20,6 +20,8 @@ To try a photo, fill the view with the frame on a flat display and leave the whi
 
 ## Test a camera or saved image
 
+Run `npm run camera` and open **dist/CauliGlyph-Camera-Test.html** in a browser. The page includes three full-frame targets. Photograph each from another device, select the matching target and use **Choose photo**. The page checks the complete expected digest and can export a measurements-only report. It works offline.
+
 Run `node tools/capture.cjs generate captures` to create and verify 21 deterministic control transfers. In **Decode**, select **Include capture diagnostics** to see the failure stage, corner count and estimated pixels per cell. With a single image you can save the tested pixels as a replay PNG, including failed attempts.
 
 Use the [capture guide](CAPTURES.md) for the three-photo experiment, manifest, CLI replay, diagnostics API and measured synthetic results. No images are exported automatically.
@@ -60,8 +62,8 @@ To combine both projects, check them out side by side and run `node examples/wit
 
 ## Verification and limits
 
-Run `npm test` for binary round trips, simulated lab checks, Reed-Solomon correction, shuffled and duplicated frames, damaged regions and synthetic optical distortion. Optional `node tests/jpeg.cjs` uses ImageMagick 6 convert.
+Run `npm test` for binary round trips, simulated lab checks, Reed-Solomon correction, shuffled and duplicated frames, damaged regions and synthetic optical distortion. The hosted Linux job also runs a headless Chrome import test. Set `CHROME_BIN` to a local Chrome executable to include it elsewhere. Optional `node tests/jpeg.cjs` uses ImageMagick 6 convert.
 
-In the simulated tests, all 72 cases at widths of 336, 448 and 672 pixels recovered. All 24 at 224 pixels failed. The simulations combine blur, rotation, perspective, tint and noise. Physical camera performance depends on the camera, lighting and display. See the [CC1 specification](FORMAT.md) for the layout and error correction.
+A bounded low-resolution retry recovered the 24 previously failing 224-pixel simulations. All 96 standard fixtures verified. A separate blur sweep verified 132/144, with 12 rejections at the heaviest blur. The simulations combine blur, rotation, perspective, tint and noise. Physical camera performance depends on the camera, lighting and display. See the [CC1 specification](FORMAT.md) for the layout and error correction.
 
 Frames are unencrypted. The transfer identifier checks the payload against a truncated SHA-256 digest and cannot authenticate its sender. Keep original files until verification succeeds.

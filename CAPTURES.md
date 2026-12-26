@@ -2,6 +2,12 @@
 
 Node 20+ and the repository are sufficient. Keep the original display PNGs separate from camera images. The lab and command line perform no network requests.
 
+## Quick test with a phone
+
+Run `npm run camera` once or use the generated **CauliGlyph-Camera-Test.html** directly. Open it on a second screen in a browser with Web Crypto. Select 2, 4 and 8 colours in turn and take one photo of each from a fixed position. Leave the white border visible. Keep the original photos locally. Transfer the images to the test computer by your preferred offline method or open the page in a compatible browser on the camera device.
+
+Choose the corresponding target before importing each photo. The test checks the transfer digest, payload size, depth and full expected SHA-256. Save the JSON report before reloading. It contains success and failure measurements, including the width of the target on the checking screen in CSS pixels. Record the original display width separately if the screens differ. The report does not include the photographs or a presentation clock. To compare decoders later, keep the originals and use the replay procedure below.
+
 ## Establish the controls
 
 ~~~sh
@@ -58,19 +64,36 @@ A minimal example for the generated depth 3 full frame follows. Copy the matchin
 
 The diagnostic stage is input, markers, projection, sampling, calibration, correction, header, crc, bounds or decoded. Each quadrant records candidate count and selected score (lower is better) clockwise from top left. Estimated pixels per cell equals the mean adjacent marker distance divided by 100. Each rotation records first-swatch contrast. Each depth attempt records minimum RGB distance between active colours on either strip and corrections per successfully processed block. Failed guesses are expected even on valid images. When all guesses fail, the summary favours the attempt that progressed furthest. A rejection stage identifies a failed check. It cannot identify the physical cause alone.
 
-## Reproduce the distorted controls
+## Low-resolution retry
+
+Only after a full unsuccessful standard scan at an estimated 1.25–2.75 pixels per cell, the reader refines the four ring centres by weighting local darkness. It applies a regularised inverse blur filter to a bounded copy of the marker region. The retry uses the same orientations, depth limits, correction, header, bounds and CRC checks. Assembly still verifies the final digest. The input pixels and encoder are unchanged. A frame has at most two passes, four orientations and three depth candidates per orientation.
+
+Use `glyph.inspectOptical(image,{recovery:false})` or `--standard-only` for the original path. The JSON records each attempt's pass. The summary counts unique accepted frames from the second pass under Recovered. A failed retry can still have unsuccessful earlier attempts at different stages.
+
+## Reproduce the comparison
 
 ~~~sh
 node tests/optical.cjs --save captures/sim
 node tools/capture.cjs replay captures/sim/synthetic.json
+node tools/capture.cjs replay captures/sim/synthetic.json --standard-only
+node tests/recovery.cjs
 ~~~
 
-Linux, Node 24.24.0, 26 December 2026. Same seeded fixtures before and after instrumentation. Each depth passed all eight trials at each of 336, 448 and 672 pixels and rejected all eight at 224 pixels. The second command therefore exits 2. Each run carries one full frame.
+The standard-only replay exits 2 because 24 runs are incomplete. On Linux with Node 24.24.0, the regenerated PNGs and payloads matched the original fixtures byte for byte. Each fixture carries one full frame. Every depth passed 7/7 clean control transfers.
 
-| Depth | Clean transfers | Distorted transfers | Marker failures | Correction failures | Incorrect accepted payloads |
-|---|---:|---:|---:|---:|---:|
-| 1 | 7/7 | 24/32 | 0 | 8 | 0 |
-| 2 | 7/7 | 24/32 | 0 | 8 | 0 |
-| 3 | 7/7 | 24/32 | 0 | 8 | 0 |
+| Depth | Standard | With retry | Recovered at 224 px | Incorrect accepted payloads |
+|---|---:|---:|---:|---:|
+| 1 | 24/32 | 32/32 | 8/8 | 0 |
+| 2 | 24/32 | 32/32 | 8/8 | 0 |
+| 3 | 24/32 | 32/32 | 8/8 | 0 |
 
-Correction was the only observed rejection stage (24/96). All 24 rejected images measured 1.68–1.69 pixels per cell. No other stage rejected a capture. The combined warp, noise, tint and blur prevent attributing the failures to any one effect. Test the same payloads with individual effects removed and compare real photos before tuning the reader. No physical throughput has been measured.
+All 24 standard failures reached correction at 1.68–1.69 estimated pixels per cell. The 72 larger images used only the first pass. The second experiment used different payloads, angles, tilt and noise with paired 224-pixel views. Each blur weight w applies the three-tap filter [w, 1 − 2w, w] along both axes.
+
+| Blur weight | Standard | With retry | Failures with retry |
+|---|---:|---:|---:|
+| 0 | 36/36 | 36/36 | 0 |
+| 0.18 | 22/36 | 36/36 | 0 |
+| 0.25 | 0/36 | 36/36 | 0 |
+| 0.28 | 0/36 | 24/36 | 12 |
+
+All 36 deliberately obscured images were rejected. The strongest blur caused nine failures at depth 3, two at depth 2 and one at depth 1. These simulations share a warp and blur model. There are no physical throughput measurements yet.
