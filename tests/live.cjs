@@ -24,7 +24,7 @@ async function test(){
   nodes.depth.value='3';
   Object.assign(nodes.video,{play:async()=>{},pause(){},load(){},removeAttribute(){},
     videoWidth:768,videoHeight:448,readyState:4});
-  const sandbox={console,Blob,TextEncoder,TextDecoder,Uint8Array,Uint8ClampedArray,
+  const sandbox={console,performance,Blob,TextEncoder,TextDecoder,Uint8Array,Uint8ClampedArray,
     ImageData:class{},crypto:globalThis.crypto,navigator:{mediaDevices},addEventListener:listeners,
     setTimeout(fn){timers.add(fn);return fn},clearTimeout:fn=>timers.delete(fn),clearInterval(){},
     URL:{createObjectURL:()=> 'blob:test',revokeObjectURL(){revoked++}},
@@ -78,6 +78,7 @@ async function test(){
   assert.equal(stops,3);assert.equal(timers.size,0);
   assert.equal(nodes.save.hidden,false);
   assert.deepEqual(Buffer.from(run('download')),bytes);
+  assert.match(nodes.timings.textContent,/Verified in .*including pauses/);
   assert.equal(nodes.video.srcObject,null);
   nodes.reset.onclick();
   assert.equal(nodes.meter.value,0);

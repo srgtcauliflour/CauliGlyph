@@ -67,7 +67,31 @@ async function liveImport(){
     }
     await wait(()=>!node('save').hidden&&stream.getTracks()[0].readyState==='ended','Verification and release');
     if(!CauliGlyph.equal(expected,download))throw Error('Reconstructed bytes differ');
-    return node('result').textContent;
+    const result=node('result').textContent;
+    // Record a separate control, then import it through the file picker.
+    node('reset').click();
+    node('make').click();
+    await node('demo').onclick();
+    const note=node('note').value;
+    ctx.drawImage(node('frame'),0,0,448,448);
+    const recording=canvas.captureStream(12),chunks=[];
+    try{
+      const encoder=new MediaRecorder(recording,{mimeType:'video/webm;codecs=vp8',videoBitsPerSecond:4000000});
+      encoder.ondataavailable=e=>chunks.push(e.data);
+      const finished=new Promise(resolve=>{encoder.onstop=resolve});
+      encoder.start();
+      await new Promise(resolve=>setTimeout(resolve,1000));
+      encoder.stop();
+      await finished;
+      const picker=new DataTransfer();
+      picker.items.add(new File(chunks,'control.webm',{type:'video/webm'}));
+      node('read').click();
+      node('recording').files=picker.files;
+      await node('recording').onchange();
+      await wait(()=>!node('save').hidden,'Local video');
+      if(node('plainPreview').value!==note||node('video').hasAttribute('src'))throw Error('Local video mismatch or leak');
+    }finally{recording.getTracks().forEach(t=>t.stop())}
+    return result;
   }finally{
     clearInterval(interval);
     stream.getTracks().forEach(t=>t.stop());
@@ -128,7 +152,7 @@ async function test(){
     },sessionId);
     if(scan.exceptionDetails)throw Error(scan.exceptionDetails.exception?.description||scan.exceptionDetails.text);
     assert.match(scan.result.value,/Transfer digest verified/);
-    console.log('PASS Chrome five-frame video stream, worker, duplicate, wrap and camera release');
+    console.log('PASS Chrome five-frame video stream, worker, duplicate, wrap, camera release and local WebM import');
   }
   try{
     await Promise.race([run(),closed.then(()=>{throw Error('Chrome exited before verification')})]);

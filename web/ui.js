@@ -56,7 +56,7 @@ function saveBlob(blob,name){
 }
 function requireCode(){check(packet,'Encode the source first.')}
 function tab(read){
-  stop();scanner.stop();error();$('send').hidden=read;$('receive').hidden=!read;
+  stop();if(!read)scanner.stop();error();$('send').hidden=read;$('receive').hidden=!read;
   $('read').setAttribute('aria-pressed',String(read));$('make').setAttribute('aria-pressed',String(!read));
 }
 $('make').onclick=()=>tab(false);$('read').onclick=()=>tab(true);
@@ -133,7 +133,10 @@ async function imageFile(f,event,keepPixels){
     return frame;
   }finally{URL.revokeObjectURL(url)}
 }
-let duplicates=0,rejected=0;
+let duplicates=0,rejected=0,scanStarted=null,firstFrame=null;
+function elapsed(){
+  return ((performance.now()-scanStarted)/1000).toFixed(2)+' s';
+}
 function counts(){
   $('counts').textContent=duplicates+' repeats · '+rejected+' unreadable or unrelated views';
 }
@@ -153,10 +156,10 @@ function showParts(frame){
   counts();
 }
 function resetReceiver(){
-  asm=new Assembly();received=null;duplicates=0;rejected=0;
+  asm=new Assembly();received=null;duplicates=0;rejected=0;scanStarted=firstFrame=null;
   forget();clearReport();error();
   $('meter').value=0;$('progress').textContent='Waiting for a frame';
-  $('missing').textContent=$('counts').textContent='';
+  $('missing').textContent=$('counts').textContent=$('timings').textContent='';
   $('hint').textContent='Centre the square with all four corners visible.';
   $('start').hidden=$('movie').hidden=false;
 }
@@ -170,6 +173,7 @@ async function acceptFrame(frame,current=()=>true,event){
   const bytes=await next.add(frame);
   if(!current()||owner!==asm)return false;
   asm=next;
+  if(scanStarted!==null&&firstFrame===null)firstFrame=elapsed();
   if(duplicate)duplicates++;
   if(event)Object.assign(event,{stage:duplicate?'duplicate':'accepted',depth:frame.depth,
     index:frame.index,total:frame.total,repairs:frame.repairs,verified:bytes!==null});
@@ -177,6 +181,9 @@ async function acceptFrame(frame,current=()=>true,event){
   if(bytes===null)return false;
   received=bytes;
   await rebuild();
+  if(scanStarted!==null){
+    $('timings').textContent='First frame in '+firstFrame+' · Verified in '+elapsed()+' including pauses';
+  }
   $('start').hidden=$('movie').hidden=true;
   $('hint').textContent='Verified. Reset to scan another transfer.';
   return true;
@@ -188,9 +195,11 @@ const scanner=new LiveScanner($('video'),opticalWorkerSource,{
   state(active,message){
     $('viewport').hidden=$('pause').hidden=!active;
     $('stills').hidden=active;
+    if(active&&!asm.first)scanStarted=null;
     $('start').hidden=$('movie').hidden=active||!!received;
     hint(message);
   },
+  ready(){if(!asm.first)scanStarted=performance.now()},
   hint,
   miss(diagnostics){
     rejected++;counts();
@@ -203,8 +212,8 @@ const scanner=new LiveScanner($('video'),opticalWorkerSource,{
     }
     const duplicate=asm.parts.has(frame.index);
     const done=await acceptFrame(frame,current);
-    if(current()&&!done)hint(duplicate?'Already received. Waiting for the next frame.':
-      'Received frame '+(frame.index+1)+' of '+frame.total+'. Keep scanning.');
+    if(current()&&!done)hint(asm.parts.size+' of '+frame.total+' collected · '+
+      (duplicate?'Already received this frame.':'Received frame '+(frame.index+1)+'.'));
     return done;
   }
 });

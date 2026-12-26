@@ -4,6 +4,8 @@
 
 The [original reviewed implementation](https://github.com/srgtcauliflour/CauliGlyph/tree/dfd16c70313ba18b8b67d4585b500ce300fbfff0) now has [opt-in diagnostics and replay at b924ac0](https://github.com/srgtcauliflour/CauliGlyph/commit/b924ac00d228bc6625ec23700bccdc5766f5c94a). [6852bbf](https://github.com/srgtcauliflour/CauliGlyph/commit/6852bbfc6acda1547f2a816d6464ea2782cb7632) adds the optional comparison path, low-resolution retry and standalone camera test. The CC1 wire format and original throwing API are unchanged. Inspect the current branch and [Actions](https://github.com/srgtcauliflour/CauliGlyph/actions) for subsequent changes.
 
+**Live lab.** [78b4ea4](https://github.com/srgtcauliflour/CauliGlyph/commit/78b4ea4245ae3e7f29d4ba7235b0180d4afc7599) adds local camera and video capture, looping playback, missing ranges and a shared receiver. See [README](README.md#send-a-sequence-and-scan-it) for the five-frame exercise. The camera test page remains a separate still-image benchmark.
+
 **Start here for camera work.** Follow [CAPTURES.md](CAPTURES.md). Run `npm run camera` and open `dist/CauliGlyph-Camera-Test.html`. Display the three full-frame targets, collect photographs and export the local results. Keep originals for replay. The first three stills verified with [adaptive colour recovery](https://github.com/srgtcauliflour/CauliGlyph/commit/90ce7fd3552b58b1d160659aa261354a010ff469). No private photos are bundled.
 
 ## 1. The experience we are trying to build
@@ -19,7 +21,7 @@ The long-term research direction is to use **colour, geometry and time** togethe
 | A failed photo | §§5, 7 and 8. Start with its original generated PNG as a control. |
 | App integration | §§2–4 and 10. Keep the host responsible for files and permissions. |
 | More colour levels or higher data density | §§5, 6 and 9. Compare verified throughput at equal display size. |
-| Live scanning or dropped frames | §§7–9. Current playback displays frames. Current reception consumes still images. |
+| Live scanning or dropped frames | §§7–9. The lab supports camera, local video and stills. See web/live.js and tests/live.cjs. |
 | A new implementation on another OS | [FORMAT.md](FORMAT.md), §10 and the fixed byte and raster checks. |
 
 The owner chose separate products and an offline, platform-independent architecture. Future palette sizes, frame formats, performance goals and implementation order below are proposals. They are not release commitments.
@@ -29,7 +31,7 @@ The owner chose separate products and an offline, platform-independent architect
 - **CauliGlyph owns transport.** Accept bytes, render frames, locate and sample them, correct recoverable corruption, assemble parts and verify that the same bytes came out. The user may supply a short message, image, archive, compressed capsule or an empty file.
 - **[CauliCore](https://github.com/srgtcauliflour/CauliCore) owns reconstruction.** It can shrink a payload or exploit a reference before optical encoding. Glyph has no dependency on it. Never require an FC1 header, dictionary, filename, minimum payload of 40 bytes or a particular file type.
 - **Applications own the surrounding experience.** A host such as TransferMate decides how to pick files, display a symbol, obtain camera permission, persist progress, name the recovered file and expose it to users. TransferMate is a separate project. A change to its platform UI is outside this repository unless separately requested.
-- **The channel must stand alone.** No IP address, URL lookup, paired hardware, cloud rendezvous, Wi-Fi, Bluetooth or required return connection. A receiver must be able to decode saved images after the sender has gone away. A future camera adapter should stay optional.
+- **The channel must stand alone.** No IP address, URL lookup, paired hardware, cloud rendezvous, Wi-Fi, Bluetooth or required return connection. A receiver must be able to decode saved images after the sender has gone away. The browser camera adapter is optional.
 - **Preserve exactness.** Do not colour-correct or re-encode an image *inside* the payload. Colour correction belongs on the optical capture. The recovered file can itself be any byte sequence.
 - **Keep ordinary QR distinct.** A limited QR writer is included for short printable ASCII. Its reader is external. A normal QR app cannot interpret CC1 colour frames. The lab's 213-character QR choice is one fixed preset, not a universal QR capacity figure.
 
@@ -52,7 +54,7 @@ node -e "const fs=require('node:fs');require('node:assert/strict').deepEqual(fs.
 
 Open `dist/CauliGlyph.html` locally in a browser with Web Crypto. The generated HTML has its code embedded. Use **Load sample**, then **Test decode**. The check reads canvas pixels. For a multi-frame transfer it checks only the displayed frame. Save the PNGs individually or generate an entire folder using the CLI. Open **Decode**, choose images in any order and compare the saved bytes with the original. Use **Reset** for a different transfer or colour depth.
 
-The lab's **Play** control advances every 650 ms and wraps. This is a display timer. There is no live camera scanner, real-time frame tracking or video import in this build. Use still images or another application that supplies RGBA pixels. UI previews are limited to small valid UTF-8 content. Always preserve the original extension separately.
+The lab's **Play** control advances every 650 ms by default and wraps. The sender can choose 250, 400, 650 or 1,000 ms. **Decode** offers a rear-facing camera preference, local video looping and still-image import. Reset and reload discard progress. UI previews are limited to small valid UTF-8 content. Always preserve the original extension separately.
 
 **Baseline CI.** The [implementation workflow](https://github.com/srgtcauliflour/CauliGlyph/actions/runs/51870236705) passed on Windows, Ubuntu and macOS. It runs the Node tests and a file → PNG folder → exact file check. The Linux job uploads the offline lab. Cross-platform CI checks software behaviour. It has no physical camera or screen in the loop.
 
@@ -65,6 +67,7 @@ The lab's **Play** control advances every 650 ms and wraps. This is a display ti
 | [png.cjs](png.cjs) | Node PNG adapter using built-in zlib. Handles supported pixel formats and PNG filters. Keep image container handling separate from the optical bitstream. |
 | [cli.cjs](cli.cjs) | Batch send and receive, directory and size limits, numbered PNG output and exclusive destination creation |
 | [web/template.html](web/template.html), [web/ui.js](web/ui.js) | Controls, canvas, still-image import, playback, partial assembly and downloads |
+| [web/live.js](web/live.js), [tests/live.cjs](tests/live.cjs), [tests/browser.cjs](tests/browser.cjs) | Optional media adapter, controlled capture lifecycle tests and Chrome video checks |
 | [tools/lab.cjs](tools/lab.cjs) | Offline HTML generator. Edit source and regenerate. The generated dist directory is ignored. |
 | [FORMAT.md](FORMAT.md) | CC1 byte order, palette, field offsets, interleaving, masking, error correction and verification |
 | [tests/smoke.cjs](tests/smoke.cjs), [tests/lab.cjs](tests/lab.cjs) | Boundary cases, invalid input, missing frames and the bundled UI with simulated controls |
@@ -140,6 +143,7 @@ Depth 1 uses two tones for the data and coloured calibration swatches. A success
 | Batch import | Up to 4,096 PNGs from one directory | Keep unrelated files out. The strict CLI stops at an unreadable image. |
 | Node image adapter | Non-interlaced, 8-bit RGB/RGBA PNG, at most 5 megapixels. CLI caps each file at 32 MiB. | Convert unsupported images outside the core or use a browser decoder. Avoid lossy conversion for a control. |
 | Browser import | Supported still formats, 32 MiB per image. Downscales the longest side to at most 2,000 pixels after loading. | A photo with large margins can leave very few pixels per cell even from a high-resolution camera. |
+| Camera or video | Centred square from the current video, capped at 1,080 pixels per side. One decode in flight and 120 ms between attempts. | Keep the entire square in the guide. Missed or corrupt views need another pass. Browser permission and format support vary. |
 | Raw reader | Both dimensions at least 220 pixels, total at most 5 million, RGBA length exactly four times the pixel count | Meeting a size check does not guarantee a successful decode. |
 | Assembly | Whole-payload snapshot for sending, in-memory fragments and final buffer for receiving | No persistent resume. A reload or reset loses partial progress. |
 | Security and metadata | Public, unencrypted frames. No sender authentication or embedded filename. | Treat content as untrusted. Never auto-open, log payloads or expose camera images without a clear user action. |
@@ -170,7 +174,7 @@ The Linux handoff run used Node 24.24. Both the Node tests and optional JPEG scr
 - **Test coverage.** [optical.cjs](tests/optical.cjs) asserts eight passes per depth at scales 6, 4, 3 and 2. The paired [blur sweep](tests/recovery.cjs) improved from 58/144 to 132/144, with 12 remaining failures at the strongest blur and 36/36 deliberately occluded images rejected. Preserve the counts in a report and investigate any drift.
 - **JPEG experiment** with ImageMagick 6 `convert` tested 18 aligned combinations of three depths, scales 4/6/8, quality 55/85 and 4:2:0 chroma sampling. All 18 verified. Inspect output for rejected cases because the script reports them separately. No camera sensor, rolling shutter or display subpixel grid is present.
 - **Physical stills.** One screen photo per depth verified all 4,488 bytes across three separate transfers. The eight-colour photo needed the colour retry. See [results and scope](CAPTURES.md#first-screen-to-camera-stills). The 12 synthetic colour retry tests cover three depths and four orientations.
-- **Unverified** sustained screen-to-camera scanning, live video, printing, photocopying, long-duration heating, sunlight, screen refresh mismatch, real browser camera permissions and device-specific colour processing. No product claim should treat these as demonstrated capabilities.
+- **Unverified** sustained physical screen-to-camera transfers, live phone video, printing, photocopying, long-duration heating, sunlight, screen refresh mismatch, real browser camera permissions and device-specific colour processing. No product claim should treat these as demonstrated capabilities.
 
 ## 8. Recommended first milestone — real captures
 
@@ -204,9 +208,9 @@ Keep a reliable two-tone path for low-quality channels. Explore 16 and 64 colour
 
 ### Time, live reception and missing frames
 
-Add a camera adapter outside the byte library. It should accept a local frame source, show framing guidance, pause on backgrounding, release capture resources on completion or cancellation, and allow still-image import. Keep preview responsive. A bounded queue that selects sharp frames can be more useful than processing stale video.
+The lab owns an optional camera or local video source outside the codec. A blob worker processes one square at a time with synchronous fallback. The scanner checks session identity after asynchronous steps, releases tracks and object URLs on stop, and ignores a late permission grant after cancellation. Reset, switching to Encode, hiding the page and completion all stop capture. Accepted parts survive a pause. The last fragment is verified on a copy of the assembly map so an interrupted verification cannot commit a stale download.
 
-Track unique indices, duplicates, missing ranges and verified completion. Test captures beginning halfway through playback, repeats, skipped frames, mixed transfers, rolling-shutter combinations, camera interruption and resuming. A receiver should be able to join a repeating sequence without a handshake. Investigate exposure-friendly dwell times using real display and camera pairs.
+Controlled tests cover joining mid-loop, repeats, skips, mixed transfers, missing ranges, interruption, still-image completion, recording input and stale callbacks. The Chrome test substitutes a canvas stream for the camera. A physical test should include rolling-shutter combinations and camera interruption. Investigate exposure-friendly dwell times using real display and camera pairs.
 
 Prototype inter-frame erasure correction separately. Compare short systematic groups with repair frames and a fountain-style scheme. Count identifiers, parity, extra frames, memory, CPU and acquisition time. Simulate random loss, long bursts and repeated partial views. Preserve final payload verification. **Today's block parity repairs a damaged frame. It cannot recreate a wholly missing frame.**
 
@@ -254,4 +258,4 @@ For integration run `node examples/with-core.cjs ../CauliCore` with sibling chec
 - For decoder changes, publish results on the same capture corpus before and after. For encoder changes, supply golden frames, old-reader behaviour, migration guidance and a reproducible capacity calculation.
 - Preserve evidence of failures. Record environment, camera, display, exact test conditions, commands and scope. Separate simulated, generated PNG, actual browser and physical-device results.
 - Update this handoff when behaviour or direction changes. Record the relevant commit, completed work, unresolved choices and the next smallest experiment. The reviewed repository has no licence file and is marked private for npm publication. Confirm licensing before making redistribution claims.
-- **Next experiment.** Repeat all depths with fresh payloads at a fixed display width, then vary distance on a second screen. Retain clean controls and failed photos with consent. Compare the rejection stages and measured pixels per cell against the synthetic baseline. The paired synthetic experiment identified heavy blur as a remaining loss, especially with eight colours. Keep the new samples separate from the three development stills. First-frame latency, CPU, peak memory, energy and thermal measurements remain outside the current replay report.
+- **Next experiment.** Start the five-frame demo at 650 ms and join on frame 3 from a phone. Measure first-frame latency, elapsed time to verified completion and repeats. Compare a recording of the same sequence. Repeat all depths at fixed display width, then vary distance on a second screen. Retain clean controls and failed photos with consent. Compare the rejection stages and measured pixels per cell against the synthetic baseline. The paired synthetic experiment identified heavy blur as a remaining loss, especially with eight colours. Keep the new samples separate from the three development stills. The lab measures from preview start to first accepted frame and verification. CPU, peak memory, energy and thermal measurements remain outside the current replay report.

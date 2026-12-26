@@ -68,6 +68,7 @@ class LiveScanner {
       s.ctx=canvas.getContext('2d',{willReadFrequently:true});
       if(!s.ctx)throw Error('Canvas unavailable.');
       this.attachWorker(s);
+      this.callbacks.ready();
       this.callbacks.hint(file?'Replaying video until verified.':'Centre the entire square inside the guide.');
       this.schedule(s,0);
     }catch(e){

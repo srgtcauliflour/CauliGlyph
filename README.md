@@ -14,9 +14,23 @@ node cli.cjs receive frames restored.md
 node tools/lab.cjs
 ~~~
 
-Open **dist/CauliGlyph.html** locally in a browser with Web Crypto. Load the sample and press **Test decode** to verify the displayed frame. Save each frame as a PNG. In Decode, choose the images in any order. The reader keeps good frames while you retry missing ones. Reset before switching transfers. Play cycles through images for viewing. Input is via still images, without live camera access.
+Open **dist/CauliGlyph.html** locally in a browser with Web Crypto. Load the sample and press **Test decode** to verify the displayed frame. Save each frame as a PNG. In Decode, choose the images in any order. The reader keeps good frames while you retry missing ones. Reset before switching transfers. For continuous transfers use live scanning or open a saved video.
 
 To try a photo, fill the view with the frame on a flat display and leave the white margins visible. Keep one black square in each quadrant, avoid glare and hold the camera steady. Test the original PNG first. These experimental frames require the CauliGlyph reader. The separate standard QR option covers short printable ASCII messages.
+
+## Send a sequence and scan it
+
+1. Open the generated **CauliGlyph.html** on the sender and receiver in browsers that run JavaScript and support Web Crypto. The page has no network dependencies.
+2. On the sender choose **Multi-frame demo** with **8 colours** for a five-frame, 10,272-byte test. Alternatively choose a file and **Generate frames**. Use **Enlarge** and **Play**. Single frames can stay still.
+3. On the receiver choose **Decode → Start camera** and allow video access. Keep all four rings and the white border inside the square. The receiver can join at any frame. Try **1 second** per frame if views are missed. Other settings are 650 ms (default), 400 ms and 250 ms.
+4. Watch the unique count and missing numbers. Leave playback looping until verification. **Stop scanning** releases the camera and keeps partial progress in this tab. Start again, use **Open video** to loop a local recording, or supply still photos to complete the same transfer.
+5. When the digest verifies, capture stops. Choose **Save verified bytes** and restore the extension separately. Use **Reset** for another transfer. Reloading the page discards partial progress.
+
+The browser must permit camera access in the current page context. A file preview or embedded viewer may block JavaScript, workers or the camera. Use a compatible browser, or select a local recording or stills when a camera is unavailable. Videos use browser-supported formats. Centre the code within the shorter video dimension. Playback and scanning stop when the page is hidden. The lab never requests a microphone. Live views are processed locally and discarded. Diagnostics exports apply to stills.
+
+When you begin with live video or a recording, the result shows time to first accepted frame and time to verified completion. The clock starts when the preview plays and includes pauses once you have a frame. It excludes time before capture starts. Treat this as receiver timing only.
+
+Each received frame is bound to the same payload ID, size and depth. Repeats cannot advance progress. Missing frames must appear again. Block parity cannot reconstruct a whole unseen frame. Live mode processes the latest view after each decode, so fast playback can require multiple loops.
 
 ## Test a camera or saved image
 
@@ -24,7 +38,7 @@ Run `npm run camera` and open **dist/CauliGlyph-Camera-Test.html** in a browser.
 
 Run `node tools/capture.cjs generate captures` to create and verify 21 deterministic control transfers. In **Decode**, select **Include capture diagnostics** to see the failure stage, corner count and estimated pixels per cell. With a single image you can save the tested pixels as a replay PNG, including failed attempts.
 
-The first three photographs of a screen verified at 2, 4 and 8 colours. The eight-colour frame required a second pass that estimates colours from the data cells in horizontal bands. These are individual still-image results. Live scanning and sustained transfer speed remain untested.
+The first three photographs of a screen verified at 2, 4 and 8 colours. The eight-colour frame required a second pass that estimates colours from the data cells in horizontal bands. These are individual still-image results. Physical live scanning and sustained transfer speed remain untested.
 
 Use the [capture guide](CAPTURES.md) for the three-photo experiment, manifest, CLI replay, diagnostics API and measured synthetic results. No images are exported automatically.
 
@@ -64,7 +78,7 @@ To combine both projects, check them out side by side and run `node examples/wit
 
 ## Verification and limits
 
-Run `npm test` for binary round trips, simulated lab checks, Reed-Solomon correction, shuffled and duplicated frames, damaged regions and synthetic optical distortion. The hosted Linux job also runs a headless Chrome import test. Set `CHROME_BIN` to a local Chrome executable to include it elsewhere. Optional `node tests/jpeg.cjs` uses ImageMagick 6 convert.
+Run `npm test` for binary round trips, simulated lab checks, Reed-Solomon correction, shuffled and duplicated frames, damaged regions and synthetic optical distortion. The hosted Linux job also tests photo imports and a five-frame synthetic video stream in headless Chrome. Set `CHROME_BIN` to a local Chrome executable to include it elsewhere. Optional `node tests/jpeg.cjs` uses ImageMagick 6 convert.
 
 A bounded low-resolution retry recovered the 24 previously failing 224-pixel simulations. All 96 standard fixtures verified. A separate blur sweep verified 132/144, with 12 rejections at the heaviest blur. The simulations combine blur, rotation, perspective, tint and noise. Physical camera performance depends on the camera, lighting and display. See the [CC1 specification](FORMAT.md) for the layout and error correction.
 
