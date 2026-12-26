@@ -64,13 +64,27 @@ A minimal example for the generated depth 3 full frame follows. Copy the matchin
 
 The diagnostic stage is input, markers, projection, sampling, calibration, correction, header, crc, bounds or decoded. Each quadrant records candidate count and selected score (lower is better) clockwise from top left. Estimated pixels per cell equals the mean adjacent marker distance divided by 100. Each rotation records first-swatch contrast. Each depth attempt records minimum RGB distance between active colours on either strip and corrections per successfully processed block. Failed guesses are expected even on valid images. When all guesses fail, the summary favours the attempt that progressed furthest. A rejection stage identifies a failed check. It cannot identify the physical cause alone.
 
-## Low-resolution retry
+## Bounded retries
 
 Only after a full unsuccessful standard scan at an estimated 1.25–2.75 pixels per cell, the reader refines the four ring centres by weighting local darkness. It applies a regularised inverse blur filter to a bounded copy of the marker region. The retry uses the same orientations, depth limits, correction, header, bounds and CRC checks. Assembly still verifies the final digest. The input pixels and encoder are unchanged. A frame has at most two passes, four orientations and three depth candidates per orientation.
 
+Above 2.75 pixels per cell, a failed standard scan takes a different retry called `colour`. Large swatches and small cells can photograph differently. The retry starts from the strip labels, then fits one RGB mean per symbol in each of five 17-row bands. It reclassifies samples by nearest mean at most twice per band, stopping on stable labels or insufficient support (fewer than 16 samples of any active colour). It fits each depth and orientation separately. Successful standard reads bypass both retries. Neither retry uses reference bytes or relaxes validation.
+
 Use `glyph.inspectOptical(image,{recovery:false})` or `--standard-only` for the original path. The JSON records each attempt's pass. The summary counts unique accepted frames from the second pass under Recovered. A failed retry can still have unsuccessful earlier attempts at different stages.
 
-## Reproduce the comparison
+## First screen-to-camera stills
+
+Three 1152 × 1536 JPEGs, one photograph per full-frame target, were decoded to RGBA with ImageMagick at the supplied resolution. No crop, resize or manual corner selection was used. Node 24.24.0 on Linux checked the assembled bytes against each original payload and its full SHA-256. Results compare the same pixels with retries disabled and enabled.
+
+| Data colours | Pixels per cell | Standard | With retry enabled | Corrected codeword bytes | Most in one block |
+|---|---:|---|---|---:|---:|
+| 2 | 6.96 | Verified | 732 bytes | 0 | 0 |
+| 4 | 7.66 | Verified | 1,496 bytes | 93 | 20 |
+| 8 | 7.73 | Correction failed | 2,260 bytes | 21 | 10 |
+
+The eight-colour standard scan found all corners but misclassified many yellow and green cells. The colour retry verified the payload. These three photographs informed the change. They do not measure reliability on a different screen or camera, speed, or multi-frame performance. The photographs are private and excluded from the repository. For repeatable coverage, `node tests/colour.cjs` generates 12 independent synthetic cases with spatial brightness variation across all depths and rotations, and checks rejection after erasing the data.
+
+## Reproduce the synthetic comparison
 
 ~~~sh
 node tests/optical.cjs --save captures/sim

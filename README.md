@@ -24,6 +24,8 @@ Run `npm run camera` and open **dist/CauliGlyph-Camera-Test.html** in a browser.
 
 Run `node tools/capture.cjs generate captures` to create and verify 21 deterministic control transfers. In **Decode**, select **Include capture diagnostics** to see the failure stage, corner count and estimated pixels per cell. With a single image you can save the tested pixels as a replay PNG, including failed attempts.
 
+The first three photographs of a screen verified at 2, 4 and 8 colours. The eight-colour frame required a second pass that estimates colours from the data cells in horizontal bands. These are individual still-image results. Live scanning and sustained transfer speed remain untested.
+
 Use the [capture guide](CAPTURES.md) for the three-photo experiment, manifest, CLI replay, diagnostics API and measured synthetic results. No images are exported automatically.
 
 ## Capacity
