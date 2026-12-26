@@ -1,5 +1,5 @@
 <!doctype html><html lang="en-AU"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; media-src blob:; worker-src blob:; connect-src 'none'">
 <title>CauliGlyph • Optical lab</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#eaf2f3;background:#0b121a;font:15px/1.5 system-ui,sans-serif;--a:#85dcff;--b:#94a9bc;--l:#304050}
@@ -30,6 +30,23 @@ canvas{display:block;width:100%;max-width:448px;margin:17px auto 12px;border-rad
 footer{color:var(--b);font-size:13px;margin-top:22px}footer p{margin-top:10px;font-size:13px;color:var(--b)}
 [hidden]{display:none!important}
 @media(max-width:760px){main{padding:0 14px 25px}.grid{grid-template-columns:1fr}.group{align-items:stretch;flex-direction:column;padding:16px 0}nav button{flex:1}article{padding:16px}header{padding:14px 0}header strong{font-size:21px}small{font-size:10px}.actions>*{padding:10px 12px}}
+
+#viewport{aspect-ratio:1;position:relative;overflow:hidden;border-radius:12px;background:#080f17;margin:14px 0}
+#video{display:block;width:100%;height:100%;object-fit:cover}
+#viewport:after{content:"";position:absolute;inset:6%;border:2px solid #b8f8e4b0;box-shadow:0 0 0 100vw #0616254a;border-radius:5px;pointer-events:none}
+#hint{color:#bce4ff;min-height:1.5em}
+#meter{width:100%;height:14px;accent-color:#84e5c6}
+#missing{overflow-wrap:anywhere;font:13px/1.6 monospace}
+#timing{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:12px}
+#timing label{margin:0}
+#preview.expanded{position:fixed;inset:0;z-index:2;background:#0b121a;overflow:auto;display:flex;flex-direction:column;align-items:center;border:0;border-radius:0;padding:12px}
+#preview.expanded canvas{width:min(94vw,calc(100dvh - 168px));max-width:none;min-width:200px;margin:auto}
+#preview.expanded .row,#preview.expanded #proof,#preview.expanded #timing,#preview.expanded #image,#preview.expanded #verify{display:none}
+#preview.expanded .actions{margin:6px auto;max-width:520px;width:100%}
+#preview.expanded #cap{text-align:center}
+#liveActions{flex-wrap:wrap}
+#liveActions button{min-width:0;white-space:normal}
+@media(max-width:420px){.actions>*{white-space:normal}#preview .row{flex-wrap:wrap}#preview.expanded #cap{font-size:12px}}
 </style>
 <main>
 <header><strong><svg aria-hidden="true" viewBox="0 0 40 40" width="36" height="36"><rect width="40" height="40" rx="10" fill="#85dcff"/><path fill="#102b26" d="M8 8h24v7H15v10h17v7H8z"/><path fill="#19886d" d="M19 17h6v6h-6zm9 0h6v6h-6z"/></svg>CauliGlyph</strong><small>SrgtCauliflour &nbsp; / &nbsp; 0.3</small></header>
@@ -41,19 +58,27 @@ footer{color:var(--b);font-size:13px;margin-top:22px}footer p{margin-top:10px;fo
 <label for="source">Choose a file or use the text below</label><input id="source" type="file">
 <label for="note">Plain text · UTF-8</label><textarea id="note" spellcheck="false"></textarea>
 
-<div class="actions"><button id="build" class="main">Generate frames</button></div>
+<div class="actions"><button id="build" class="main">Generate frames</button><button id="sequence">Multi-frame demo</button></div>
 <dl><div><dt>Payload</dt><dd id="orig">—</dd></div><div><dt>Capacity</dt><dd id="size">—</dd></div><div><dt>Frames</dt><dd id="frames">—</dd></div></dl>
 <p>To transport a CauliCore capsule, choose it as the source file. The receiver will recover the capsule byte for byte.</p>
 <details><summary>Standard QR for short ASCII text</summary><p id="qrNote"></p><canvas id="qr" hidden></canvas></details></article>
 <article id="preview">
 <div class="row"><h2>Optical frame</h2><select id="depth" aria-label="Frame colour depth"><option value="3">8 colours</option><option value="2">4 colours</option><option value="1">Black &amp; white</option></select></div>
 <canvas id="frame" aria-label="CauliGlyph encoded frame" hidden></canvas>
-<p id="cap"></p><div class="actions" id="pager" hidden><button id="prev">Previous</button><button id="play">Play</button><button id="next">Next</button></div>
-<div class="actions"><button id="image" class="main">Save PNG</button><button id="verify">Test decode</button></div>
+<p id="cap"></p>
+<div id="timing" hidden><label for="dwell">Time per frame</label><select id="dwell"><option value="1000">1 second</option><option value="650" selected>650 ms</option><option value="400">400 ms</option><option value="250">250 ms</option></select></div>
+<div class="actions" id="pager" hidden><button id="prev">Previous</button><button id="play">Play</button><button id="next">Next</button></div>
+<div class="actions"><button id="image" class="main">Save PNG</button><button id="verify">Test decode</button><button id="expand" hidden>Enlarge</button></div>
 <p role="status" id="proof"></p><p>Open the saved image in CauliGlyph’s Decode tab. A regular QR scanner cannot read these colour frames.</p>
 </article></section>
 <section class="grid" id="receive" hidden>
 <article><div class="row"><h2>Read a transfer</h2><button class="link" id="reset">Reset</button></div>
+<div id="viewport" hidden><video id="video" muted playsinline aria-label="Live square scan area"></video></div>
+<div class="actions" id="liveActions"><button class="main" id="start">Start camera</button><button id="movie">Open video</button><button id="pause" hidden>Stop scanning</button></div>
+<input type="file" id="recording" accept="video/*" hidden>
+<p role="status" id="hint">Centre all four corners and the white border. You can join a loop at any frame.</p>
+<p>Camera access is optional. Video stays on this device. Stop scanning to keep your place and switch sources.</p>
+<div id="stills">
 <label for="photos">Frame images · one or more in any order</label><input id="photos" type="file" accept="image/*" multiple>
 <p>Start with a PNG. For a photo, include the four corner squares, centre the image and fill the view.</p>
 <label><input id="inspect" type="checkbox"> Include capture diagnostics</label>
@@ -62,9 +87,11 @@ footer{color:var(--b);font-size:13px;margin-top:22px}footer p{margin-top:10px;fo
 <p id="summary" role="status"></p>
 <div class="actions"><button id="report">Save diagnostics</button><button id="capture" hidden>Save replay PNG</button></div>
 <p>The report excludes filenames, images and payloads. With a single photo you can also save the pixels tested, including anything visible around the frame.</p>
-</div>
+</div></div>
 </article>
-<article><h2>Reassembled file</h2><div id="progress" role="status">Waiting for images</div>
+<article><h2>Reassembled file</h2><div id="progress" role="status">Waiting for a frame</div>
+<progress id="meter" aria-label="Unique frames received" value="0" max="1"></progress>
+<p id="missing"></p><p id="counts"></p>
 <p id="result" role="status"></p><textarea aria-label="Verified UTF-8 preview" id="plainPreview" rows="7" readonly hidden></textarea>
 <div class="actions"><button id="save" class="main" hidden>Save verified bytes</button></div>
 <p>The output preserves the original bytes. For a CauliCore capsule, load the saved file into CauliCore to reconstruct the original.</p></article></section>

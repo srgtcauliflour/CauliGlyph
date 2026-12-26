@@ -16,7 +16,7 @@ async function busy(fn){
 function clear(){
   stop();error();packet=null;total=0;
   for(const id of ['orig','size','frames'])$(id).textContent='—';
-  $('frame').hidden=$('qr').hidden=$('pager').hidden=true;
+  $('frame').hidden=$('qr').hidden=$('pager').hidden=$('timing').hidden=$('expand').hidden=true;
   $('proof').textContent=$('qrNote').textContent='';
   $('cap').textContent='Generate frames to see the image.';
 }
@@ -29,7 +29,7 @@ function paint(){
   if(!packet)return;
   const d=depth(),cap=capacity(d);
   total=Math.max(1,Math.ceil(packet.length/cap));$('size').textContent=fmt(cap)+' B';index=(index+total)%total;
-  $('frames').textContent=fmt(total);$('pager').hidden=total<2;
+  $('frames').textContent=fmt(total);$('pager').hidden=$('timing').hidden=total<2;$('expand').hidden=false;
   const r=raster(optical(packet,d,index,identifier)),canvas=$('frame');
   canvas.width=r.width;canvas.height=r.height;canvas.hidden=false;
   canvas.getContext('2d').putImageData(new ImageData(r.data,r.width,r.height),0,0);
@@ -56,16 +56,26 @@ function saveBlob(blob,name){
 }
 function requireCode(){check(packet,'Encode the source first.')}
 function tab(read){
-  stop();error();$('send').hidden=read;$('receive').hidden=!read;
+  stop();scanner.stop();error();$('send').hidden=read;$('receive').hidden=!read;
   $('read').setAttribute('aria-pressed',String(read));$('make').setAttribute('aria-pressed',String(!read));
 }
 $('make').onclick=()=>tab(false);$('read').onclick=()=>tab(true);
 $('build').onclick=()=>busy(build);$('demo').onclick=demo;
+$('sequence').onclick=()=>{
+  $('source').value='';
+  $('note').value='CauliGlyph • Multi-frame test\n'+'0123456789'.repeat(1024);
+  return busy(build);
+};
+$('expand').onclick=()=>{
+  const large=$('preview').classList.toggle('expanded');
+  $('expand').textContent=large?'Exit large view':'Enlarge';
+};
 $('source').onchange=()=>{if($('source').files.length)$('note').value='';clear()};
 $('note').oninput=()=>{$('source').value='';clear()};
 $('depth').onchange=()=>{stop();index=0;$('proof').textContent='';paint()};
 $('prev').onclick=()=>{stop();index--;paint()};$('next').onclick=()=>{stop();index++;paint()};
-$('play').onclick=()=>{if(clock)stop();else{$('play').textContent='Pause';clock=setInterval(()=>{index++;paint()},650)}};
+$('play').onclick=()=>{if(clock)stop();else{$('play').textContent='Pause';clock=setInterval(()=>{index++;paint()},Number($('dwell').value)||650)}};
+$('dwell').onchange=()=>{if(clock){stop();$('play').onclick()}};
 $('image').onclick=()=>busy(async()=>{
   requireCode();const blob=await new Promise(resolve=>$('frame').toBlob(resolve,'image/png'));
   check(blob,'Image export failed.');saveBlob(blob,'CauliGlyph-'+String(index+1).padStart(5,'0')+'.png');
@@ -123,7 +133,100 @@ async function imageFile(f,event,keepPixels){
     return frame;
   }finally{URL.revokeObjectURL(url)}
 }
+let duplicates=0,rejected=0;
+function counts(){
+  $('counts').textContent=duplicates+' repeats · '+rejected+' unreadable or unrelated views';
+}
+function showParts(frame){
+  const n=asm.parts.size,limit=frame.total;
+  $('meter').max=limit;$('meter').value=n;
+  $('progress').textContent=n+' of '+limit+' frames · '+frame.repairs+' corrected bytes in last frame';
+  const gaps=[];
+  for(let i=0;i<limit;i++){
+    if(asm.parts.has(i))continue;
+    if(gaps.length===6){gaps.push('…');break}
+    const start=i;
+    while(i+1<limit&&!asm.parts.has(i+1))i++;
+    gaps.push(start===i?String(i+1):(start+1)+'–'+(i+1));
+  }
+  $('missing').textContent=gaps.length?'Missing '+gaps.join(', ')+'. Keep playback looping.':'';
+  counts();
+}
+function resetReceiver(){
+  asm=new Assembly();received=null;duplicates=0;rejected=0;
+  forget();clearReport();error();
+  $('meter').value=0;$('progress').textContent='Waiting for a frame';
+  $('missing').textContent=$('counts').textContent='';
+  $('hint').textContent='Centre the square with all four corners visible.';
+  $('start').hidden=$('movie').hidden=false;
+}
+async function acceptFrame(frame,current=()=>true,event){
+  const owner=asm,duplicate=owner.parts.has(frame.index);
+  if(event)event.stage='assembly';
+  // Don't publish the last part until its digest is verified. Reset or
+  // cancellation during Web Crypto must not complete a later session.
+  const final=!duplicate&&owner.parts.size+1===frame.total;
+  const next=final?Object.assign(new Assembly(),{first:owner.first,parts:new Map(owner.parts)}):owner;
+  const bytes=await next.add(frame);
+  if(!current()||owner!==asm)return false;
+  asm=next;
+  if(duplicate)duplicates++;
+  if(event)Object.assign(event,{stage:duplicate?'duplicate':'accepted',depth:frame.depth,
+    index:frame.index,total:frame.total,repairs:frame.repairs,verified:bytes!==null});
+  showParts(frame);
+  if(bytes===null)return false;
+  received=bytes;
+  await rebuild();
+  $('start').hidden=$('movie').hidden=true;
+  $('hint').textContent='Verified. Reset to scan another transfer.';
+  return true;
+}
+function hint(message){
+  if($('hint').textContent!==message)$('hint').textContent=message;
+}
+const scanner=new LiveScanner($('video'),opticalWorkerSource,{
+  state(active,message){
+    $('viewport').hidden=$('pause').hidden=!active;
+    $('stills').hidden=active;
+    $('start').hidden=$('movie').hidden=active||!!received;
+    hint(message);
+  },
+  hint,
+  miss(diagnostics){
+    rejected++;counts();
+    hint(diagnostics.stage==='markers'?'Keep all four corners inside the square.':
+      'Hold steady, move closer or slow playback.');
+  },
+  async accept(frame,current){
+    if(asm.first&&(!equal(frame.id,asm.first.id)||frame.depth!==asm.first.depth||frame.size!==asm.first.size)){
+      rejected++;counts();hint('Different transfer. Reset to switch.');return false;
+    }
+    const duplicate=asm.parts.has(frame.index);
+    const done=await acceptFrame(frame,current);
+    if(current()&&!done)hint(duplicate?'Already received. Waiting for the next frame.':
+      'Received frame '+(frame.index+1)+' of '+frame.total+'. Keep scanning.');
+    return done;
+  }
+});
+function startScan(file){
+  if(scanner.session||received)return;
+  clearReport();error();
+  return scanner.start(file);
+}
+$('start').onclick=()=>startScan();
+$('pause').onclick=()=>scanner.stop();
+$('movie').onclick=()=>$('recording').click();
+$('recording').onchange=()=>{
+  const file=$('recording').files[0];$('recording').value='';
+  if(file)return startScan(file);
+};
+function leavePage(){
+  stop();scanner.stop('Scanning stopped. Resume when ready.');
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)leavePage()});
+globalThis.addEventListener('pagehide',leavePage);
 $('scan').onclick=()=>busy(async()=>{
+  if(received)return;
   clearReport();forget();received=null;const files=Array.from($('photos').files);check(files.length,'Choose one or more images.');
   let bad=0,last='';
   for(const f of files){
@@ -131,14 +234,8 @@ $('scan').onclick=()=>busy(async()=>{
     if(event)events.push(event);
     try{
       const frame=await imageFile(f,event,files.length===1);
-      const duplicate=asm.parts.has(frame.index);
-      if(event)event.stage='assembly';
-      received=await asm.add(frame);
-      if(event)Object.assign(event,{stage:duplicate?'duplicate':'accepted',depth:frame.depth,
-        index:frame.index,total:frame.total,repairs:frame.repairs,verified:received!==null});
-      $('progress').textContent=asm.parts.size+' of '+frame.total+' frames · '+frame.repairs+' corrected bytes in last frame';
-      if(received)break;
-    }catch(e){last=e.message;bad++}
+      if(await acceptFrame(frame,undefined,event))break;
+    }catch(e){last=e.message;bad++;rejected++;counts()}
   }
   if(events.length){
     const lastEvent=events[events.length-1];
@@ -151,13 +248,11 @@ $('scan').onclick=()=>busy(async()=>{
     $('summary').textContent=summary.join(' · ');
     $('stats').hidden=false;$('capture').hidden=!replayCanvas;
   }
-  if(received)await rebuild();
-  else if(bad)error(bad+' rejected. '+last);
+  if(!received&&bad)error(bad+' rejected. '+last);
 });
 $('save').onclick=()=>{if(download)saveBlob(new Blob([download],{type:'application/octet-stream'}),$('plainPreview').hidden?'restored.bin':'restored.txt')};
 $('reset').onclick=()=>{
-  clearReport();error();asm=new Assembly();received=null;forget();$('progress').textContent='Waiting for input';
-  for(const id of ['photos'])$(id).value='';
+  scanner.stop();resetReceiver();$('photos').value='';
 };
-$('photos').onchange=()=>{clearReport();forget();if(received)asm=new Assembly();received=null};
+$('photos').onchange=()=>{if(received)resetReceiver();else clearReport()};
 demo();

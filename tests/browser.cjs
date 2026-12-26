@@ -7,6 +7,7 @@ const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 if(!process.env.CHROME_BIN&&!(process.env.GITHUB_ACTIONS&&process.platform==='linux'))process.exit(0);
 require('../tools/camera.cjs');
+require('../tools/lab.cjs');
 
 async function imports(){
   for(let d=1;d<=3;d++){
@@ -23,6 +24,54 @@ async function imports(){
     if(output.dataset.ok!=='true')throw Error(output.textContent);
   }
   return document.getElementById('count').textContent;
+}
+
+// Exercise real video, canvas, worker and assembly using a synthetic stream.
+// Only camera acquisition is replaced. No physical permissions are required.
+async function liveImport(){
+  const node=id=>document.getElementById(id);
+  const wait=async(condition,label)=>{
+    const start=performance.now();
+    while(!condition()){
+      if(performance.now()-start>5000)throw Error(label+' · '+node('hint').textContent+' · '+node('progress').textContent);
+      await new Promise(resolve=>setTimeout(resolve,40));
+    }
+  };
+  await wait(()=>!node('sequence').disabled,'Lab startup');
+  await node('sequence').onclick();
+  if(node('frames').textContent!=='5')throw Error('Expected five demo frames');
+  const expected=new TextEncoder().encode(node('note').value);
+  node('expand').click();node('play').click();
+  await wait(()=>node('cap').textContent.startsWith('Frame 2 '),'Playback');
+  node('play').click();node('expand').click();
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=448;
+  const ctx=canvas.getContext('2d');
+  const stream=canvas.captureStream(12);
+  Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{
+    getUserMedia:async options=>{
+      if(options.audio!==false)throw Error('Unexpected microphone request');
+      return stream;
+    }
+  }});
+  node('read').click();
+  const interval=setInterval(()=>ctx.drawImage(node('frame'),0,0,448,448),65);
+  try{
+    node('start').click();
+    await wait(()=>node('meter').value===1,'First capture');
+    if(!scanner.session.worker)throw Error('Expected a working decoder worker');
+    await wait(()=>!node('counts').textContent.startsWith('0 repeats'),'Duplicate');
+    for(let n=2;n<=5;n++){
+      node('next').click();
+      await wait(()=>node('meter').value===n,'Capture '+n);
+    }
+    await wait(()=>!node('save').hidden&&stream.getTracks()[0].readyState==='ended','Verification and release');
+    if(!CauliGlyph.equal(expected,download))throw Error('Reconstructed bytes differ');
+    return node('result').textContent;
+  }finally{
+    clearInterval(interval);
+    stream.getTracks().forEach(t=>t.stop());
+  }
 }
 
 async function test(){
@@ -70,6 +119,16 @@ async function test(){
     if(exceptionDetails)throw Error(exceptionDetails.exception?.description||exceptionDetails.text);
     assert.match(result.value,/3 of 3 targets verified/);
     console.log('PASS three Chrome photo imports');
+    const labReady=new Promise(resolve=>{onLoad=resolve});
+    const lab=pathToFileURL(path.resolve('dist/CauliGlyph.html')).href;
+    await send('Page.navigate',{url:lab},sessionId);
+    await labReady;
+    const scan=await send('Runtime.evaluate',{
+      expression:'('+liveImport.toString()+')()',awaitPromise:true,returnByValue:true
+    },sessionId);
+    if(scan.exceptionDetails)throw Error(scan.exceptionDetails.exception?.description||scan.exceptionDetails.text);
+    assert.match(scan.result.value,/Transfer digest verified/);
+    console.log('PASS Chrome five-frame video stream, worker, duplicate, wrap and camera release');
   }
   try{
     await Promise.race([run(),closed.then(()=>{throw Error('Chrome exited before verification')})]);

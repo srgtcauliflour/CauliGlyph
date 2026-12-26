@@ -11,7 +11,7 @@ async function test(){
   if(nodes.depth) nodes.depth.value='3';
   const sandbox={TextEncoder,TextDecoder,Blob,URL,console,setTimeout,clearInterval,crypto:globalThis.crypto,Uint8Array,Uint8ClampedArray,btoa,atob,
     CompressionStream,DecompressionStream,ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height})}},
-    document:{getElementById:id=>nodes[id],querySelectorAll:()=>Object.values(nodes)}};
+    addEventListener(){},document:{addEventListener(){},getElementById:id=>nodes[id],querySelectorAll:()=>Object.values(nodes)}};
   vm.runInNewContext(html.split('<script>')[1].split('</script>')[0].trim().replace(/demo\(\);$/,'globalThis.ready=demo();'),sandbox);
   await sandbox.ready;
   assert(!nodes.err.textContent,nodes.err.textContent);
