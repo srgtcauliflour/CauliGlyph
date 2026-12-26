@@ -56,7 +56,13 @@ footer{color:var(--b);font-size:13px;margin-top:22px}footer p{margin-top:10px;fo
 <article><div class="row"><h2>Read a transfer</h2><button class="link" id="reset">Reset</button></div>
 <label for="photos">Frame images · one or more in any order</label><input id="photos" type="file" accept="image/*" multiple>
 <p>Start with a PNG. For a photo, include the four corner squares, centre the image and fill the view.</p>
+<label><input id="inspect" type="checkbox"> Include capture diagnostics</label>
 <div class="actions"><button id="scan" class="main">Read images</button></div>
+<div id="stats" hidden>
+<p id="summary" role="status"></p>
+<div class="actions"><button id="report">Save diagnostics</button><button id="capture" hidden>Save replay PNG</button></div>
+<p>The report excludes filenames, images and payloads. With a single photo you can also save the pixels tested, including anything visible around the frame.</p>
+</div>
 </article>
 <article><h2>Reassembled file</h2><div id="progress" role="status">Waiting for images</div>
 <p id="result" role="status"></p><textarea aria-label="Verified UTF-8 preview" id="plainPreview" rows="7" readonly hidden></textarea>

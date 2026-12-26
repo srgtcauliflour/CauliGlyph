@@ -116,7 +116,7 @@ function raster(grid,scale=8){
   }
   return {data,width,height:width};
 }
-function frameData(values,depth){
+function frameData(values,depth,attempt){
   const k=depth*4,stream=new Uint8Array(255*k);
   let bit=0;
   for(const symbol of values)for(let j=depth-1;j>=0;j--){
@@ -128,17 +128,30 @@ function frameData(values,depth){
   for(let i=0;i<k;i++){
     const w=new Uint8Array(255);
     for(let j=0;j<255;j++)w[j]=stream[j*k+i];
-    repairs+=correct(w);a.set(w.subarray(0,191),i*191);
-    if(!i)check(u32(a,0)===((depth<<24)|0x314343));
+    if(attempt)attempt.stage='correction';
+    const count=correct(w);
+    if(attempt)attempt.blockRepairs.push(count);
+    repairs+=count;a.set(w.subarray(0,191),i*191);
+    if(!i){
+      if(attempt)attempt.stage='header';
+      check(u32(a,0)===((depth<<24)|0x314343));
+    }
   }
+  if(attempt)attempt.stage='crc';
   check(crc(a.subarray(0,-4))===u32(a,a.length-4));
   const size=u32(a,4),index=u32(a,8),cap=capacity(depth),total=Math.max(1,Math.ceil(size/cap));
+  if(attempt)attempt.stage='bounds';
   check(size<=MAX&&index<total);
+  if(attempt)attempt.stage='decoded';
   return {size,index,total,depth,repairs,id:a.slice(12,28),bytes:a.slice(28,28+Math.min(size-index*cap,cap))};
 }
 // Find four isolated dark rings around a light centre, one per quadrant.
-function markers({width:w,height:h,data:d}){
+function markers({width:w,height:h,data:d},diag){
   check(w*h<=5000000&&w>=220&&h>=220&&d.length===4*w*h,'Use a clear, closer view.');
+  if(diag){
+    diag.stage='markers';
+    diag.markers=Array.from({length:4},()=>({candidates:0,score:null}));
+  }
   const dark=new Uint8Array(w*h),q=new Int32Array(w*h);
   for(let i=0;i<w*h;i++)dark[i]=d[4*i]+2*d[4*i+1]+d[4*i+2]<272;
   const pts=[],best=[Infinity,Infinity,Infinity,Infinity];
@@ -159,7 +172,11 @@ function markers({width:w,height:h,data:d}){
     if(d[o]+d[o+1]+d[o+2]<460)continue;
     const corner=y<h/2?(x<w/2?0:1):(x<w/2?3:2);
     const score=Math.abs(fill-.75)+Math.abs(Math.log(dx/dy))*.25+Math.abs(Math.log(side/(Math.min(w,h)*.07)))*.6;
-    if(score<best[corner]){pts[corner]=[x,y];best[corner]=score}
+    if(diag)diag.markers[corner].candidates++;
+    if(score<best[corner]){
+      pts[corner]=[x,y];best[corner]=score;
+      if(diag)diag.markers[corner].score=score;
+    }
   }
   check(best.every(Number.isFinite),'Could not locate the four corners. Centre the entire frame against a plain background.');
   return pts;
@@ -174,10 +191,42 @@ function projection([a,b,c,d]){
     return [0,1].map(m=>((1-u-v)*a[m]+(1+g)*u*b[m]+(1+h)*v*d[m])/z);
   };
 }
-function readOptical(image){
-  const {width:w,height:h,data}=image,points=markers(image);
+// Minimum pairwise RGB distance on either calibration strip.
+function separation(top,bottom,depth){
+  let min=Infinity;
+  for(const strip of [top,bottom])for(let i=1;i<1<<depth;i++)for(let j=0;j<i;j++){
+    const a=strip[i],b=strip[j];
+    min=Math.min(min,Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]));
+  }
+  return min;
+}
+function readOptical(image){return readFrame(image)}
+function inspectOptical(image){
+  const now=()=>globalThis.performance?.now()??Date.now();
+  const start=now(),diagnostics={stage:'input',orientations:[],attempts:[]};
+  let frame=null,error=null;
+  try{
+    frame=readFrame(image,diagnostics);
+    diagnostics.stage='decoded';
+  }catch(e){
+    error=e.message;
+  }
+  diagnostics.elapsedMs=now()-start;
+  return {frame,error,diagnostics};
+}
+function readFrame(image,diag){
+  const {width:w,height:h,data}=image,points=markers(image,diag);
+  if(diag){
+    // Adjacent marker centres are 100 cells apart. Average all four edges.
+    diag.pixelsPerCell=points.reduce((sum,[x,y],i)=>{
+      const [a,b]=points[(i+1)%4];
+      return sum+Math.hypot(a-x,b-y);
+    },0)/400;
+  }
   for(let turn=0;turn<4;turn++){
+    if(diag)diag.stage='projection';
     const project=projection(points);
+    if(diag)diag.stage='sampling';
     function sample(x,y){
       const v=[0,0,0];
       for(const [i,j] of [[0,0],[.16,0],[-.16,0],[0,.16],[0,-.16]]){
@@ -188,7 +237,9 @@ function readOptical(image){
       return v;
     }
     const top=ink.map((_,i)=>sample(21+10*i,10.5)),bottom=ink.map((_,i)=>sample(21+10*i,101.5));
-    if(top[1].reduce((s,c,i)=>s+c-top[0][i],0)>130){
+    const contrast=top[1].reduce((s,c,i)=>s+c-top[0][i],0);
+    if(diag)diag.orientations.push({turn,contrast});
+    if(contrast>130){
       const values=[null,new Uint8Array(8160),new Uint8Array(8160),new Uint8Array(8160)];
       for(let y=0,n=0;y<85;y++){
         const f=(y+4)/91,palette=top.map((v,k)=>v.map((c,i)=>c*(1-f)+bottom[k][i]*f));
@@ -204,9 +255,20 @@ function readOptical(image){
           n++;
         }
       }
-      for(const depth of [3,2,1])try{return frameData(values[depth],depth)}catch{}
+      for(const depth of [3,2,1]){
+        const attempt=diag && {turn,depth,separation:separation(top,bottom,depth),blockRepairs:[]};
+        if(diag)diag.attempts.push(attempt);
+        try{return frameData(values[depth],depth,attempt)}catch{}
+      }
     }
     points.push(points.shift());
+  }
+  if(diag){
+    // Report the furthest validated candidate, never the last guess by default.
+    const rank=a=>a.stage==='bounds'?100:a.stage==='crc'?99:
+      a.stage==='header'?1:2*a.blockRepairs.length;
+    const best=diag.attempts.reduce((b,a)=>!b||rank(a)>rank(b)?a:b,null);
+    diag.stage=best?.stage??'calibration';
   }
   throw Error('Frame failed error correction. Try a sharper image or a lower colour depth.');
 }
@@ -322,5 +384,5 @@ function drawQR(s,canvas){
   m.forEach((row,y)=>row.forEach((v,x)=>{if(v)c.fillRect((x+4)*8,(y+4)*8,8,8)}));
 }
 
-return Object.freeze({encode,decode,readOptical,Assembly,capacity,qr,drawQR,sha,equal,crc,optical,raster,protect,correct,MAX});
+return Object.freeze({encode,decode,readOptical,inspectOptical,Assembly,capacity,qr,drawQR,sha,equal,crc,optical,raster,protect,correct,MAX});
 });

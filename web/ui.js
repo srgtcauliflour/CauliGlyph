@@ -91,7 +91,21 @@ async function rebuild(){
   }
   download=x;$('result').textContent='Transfer digest verified · '+fmt(x.length)+' bytes reconstructed.';$('save').hidden=false;
 }
-async function imageFile(f){
+let replayCanvas,events=[];
+function clearReport(){
+  replayCanvas=null;events=[];$('stats').hidden=true;$('summary').textContent='';
+}
+$('inspect').onchange=clearReport;
+$('report').onclick=()=>{
+  const json=JSON.stringify({version:1,events},null,2);
+  saveBlob(new Blob([json],{type:'application/json'}),'CauliGlyph-diagnostics.json');
+};
+$('capture').onclick=()=>busy(async()=>{
+  const blob=await new Promise(resolve=>replayCanvas.toBlob(resolve,'image/png'));
+  check(blob,'Replay image export failed.');
+  saveBlob(blob,'CauliGlyph-capture.png');
+});
+async function imageFile(f,event,keepPixels){
   check(f.size<=32*1024*1024,'Image exceeds 32 MiB.');
   const img=new Image(),url=URL.createObjectURL(f);
   try{
@@ -99,26 +113,49 @@ async function imageFile(f){
     const ratio=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight));
     const c=document.createElement('canvas');c.width=Math.floor(img.naturalWidth*ratio);c.height=Math.floor(img.naturalHeight*ratio);
     const ctx=c.getContext('2d');ctx.drawImage(img,0,0,c.width,c.height);
-    return readOptical(ctx.getImageData(0,0,c.width,c.height));
+    const pixels=ctx.getImageData(0,0,c.width,c.height);
+    if(!event)return readOptical(pixels);
+    if(keepPixels)replayCanvas=c;
+    const {frame,diagnostics,error:message}=CauliGlyph.inspectOptical(pixels);
+    Object.assign(event,{originalWidth:img.naturalWidth,originalHeight:img.naturalHeight,
+      width:c.width,height:c.height},diagnostics);
+    check(frame,message);
+    return frame;
   }finally{URL.revokeObjectURL(url)}
 }
 $('scan').onclick=()=>busy(async()=>{
-  forget();received=null;const files=Array.from($('photos').files);check(files.length,'Choose one or more images.');
+  clearReport();forget();received=null;const files=Array.from($('photos').files);check(files.length,'Choose one or more images.');
   let bad=0,last='';
   for(const f of files){
+    const event=$('inspect').checked?{stage:'image'}:null;
+    if(event)events.push(event);
     try{
-      const frame=await imageFile(f);received=await asm.add(frame);
+      const frame=await imageFile(f,event,files.length===1);
+      const duplicate=asm.parts.has(frame.index);
+      if(event)event.stage='assembly';
+      received=await asm.add(frame);
+      if(event)Object.assign(event,{stage:duplicate?'duplicate':'accepted',depth:frame.depth,
+        index:frame.index,total:frame.total,repairs:frame.repairs,verified:received!==null});
       $('progress').textContent=asm.parts.size+' of '+frame.total+' frames · '+frame.repairs+' corrected bytes in last frame';
       if(received)break;
     }catch(e){last=e.message;bad++}
+  }
+  if(events.length){
+    const lastEvent=events[events.length-1];
+    const markers=lastEvent.markers?.filter(m=>m.candidates).length;
+    const summary=[events.length+' checked',bad+' rejected','Last image · '+lastEvent.stage];
+    if(markers!==undefined)summary.push(markers+'/4 corners');
+    if(lastEvent.pixelsPerCell)summary.push(lastEvent.pixelsPerCell.toFixed(2)+' px/cell');
+    $('summary').textContent=summary.join(' · ');
+    $('stats').hidden=false;$('capture').hidden=!replayCanvas;
   }
   if(received)await rebuild();
   else if(bad)error(bad+' rejected. '+last);
 });
 $('save').onclick=()=>{if(download)saveBlob(new Blob([download],{type:'application/octet-stream'}),$('plainPreview').hidden?'restored.bin':'restored.txt')};
 $('reset').onclick=()=>{
-  error();asm=new Assembly();received=null;forget();$('progress').textContent='Waiting for input';
+  clearReport();error();asm=new Assembly();received=null;forget();$('progress').textContent='Waiting for input';
   for(const id of ['photos'])$(id).value='';
 };
-$('photos').onchange=()=>{forget();if(received)asm=new Assembly();received=null};
+$('photos').onchange=()=>{clearReport();forget();if(received)asm=new Assembly();received=null};
 demo();

@@ -18,6 +18,12 @@ Open **dist/CauliGlyph.html** locally in a browser with Web Crypto. Load the sam
 
 To try a photo, fill the view with the frame on a flat display and leave the white margins visible. Keep one black square in each quadrant, avoid glare and hold the camera steady. Test the original PNG first. These experimental frames require the CauliGlyph reader. The separate standard QR option covers short printable ASCII messages.
 
+## Test a camera or saved image
+
+Run `node tools/capture.cjs generate captures` to create and verify 21 deterministic control transfers. In **Decode**, select **Include capture diagnostics** to see the failure stage, corner count and estimated pixels per cell. With a single image you can save the tested pixels as a replay PNG, including failed attempts.
+
+Use the [capture guide](CAPTURES.md) for the three-photo experiment, manifest, CLI replay, diagnostics API and measured synthetic results. No images are exported automatically.
+
 ## Capacity
 
 | CLI depth | Colours per data cell | Payload per frame |

@@ -1,4 +1,5 @@
 const c=require('..'),png=require('../png.cjs'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
 let s=908231;
 function rand(){s^=s<<13;s^=s>>>17;s^=s<<5;return (s>>>0)/4294967296}
 const bytes=n=>Uint8Array.from({length:n},()=>rand()*256);
@@ -29,6 +30,13 @@ function blur(image){
   return image;
 }
 async function main(){
+  const [flag,dir,...rest]=process.argv.slice(2);
+  if(flag!==undefined){
+    assert(flag==='--save'&&dir&&!rest.length,'Use --save NEW_DIRECTORY');
+    fs.mkdirSync(dir);
+  }
+  const manifest={version:1,source:'synthetic',runs:[]};
+  const save=(name,data)=>fs.writeFileSync(path.join(dir,name),data,{flag:'wx'});
   for(let n=0;n<=32;n++)for(let r=0;r<10;r++){
     const w=c.protect(bytes(191)),copy=w.slice(),used=new Set();
     while(used.size<n){const i=Math.floor(rand()*255);if(!used.has(i)){copy[i]^=1+Math.floor(rand()*255);used.add(i)}}
@@ -54,13 +62,26 @@ async function main(){
       for(let r=0;r<8;r++){
         const target=bytes(max),hash=await c.sha(target),src=c.raster(c.optical(target,d,0,hash));
         const img=blur(distort(src,r%4,.06+.01*r,22,scale));
-        let result;
-        try{result=c.readOptical(img)}catch{failed++;continue}
+        if(dir){
+          const name='d'+d+'-s'+scale+'-r'+r;
+          save(name+'.png',png.encode(img));
+          save(name+'.bin',target);
+          manifest.runs.push({depth:d,expected:name+'.bin',sha256:Buffer.from(hash).toString('hex'),captures:[name+'.png']});
+        }
+        const {frame:result,diagnostics}=c.inspectOptical(img);
+        if(!result){
+          assert.throws(()=>c.readOptical(img));
+          failed++;
+          continue;
+        }
+        assert.equal(diagnostics.stage,'decoded');
+        assert.deepEqual(result,c.readOptical(img));
         assert(c.equal(result.bytes,target));matches++;
       }
       console.log('  ',scale,'pixels / cell before margins:',matches,'verified,',failed,'rejected');
-      if(scale===6)assert.equal(matches,8);
+      if(scale>=3)assert.equal(matches,8);
     }
   }
+  if(dir)save('synthetic.json',JSON.stringify(manifest,null,2)+'\n');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

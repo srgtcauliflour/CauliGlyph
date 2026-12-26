@@ -22,6 +22,41 @@ async function test(){
   nodes.note.value='';await nodes.build.onclick();await nodes.verify.onclick();
   assert.match(nodes.proof.textContent,/All 0 bytes verified/);
   assert(!nodes.err.textContent,nodes.err.textContent);
-  console.log('PASS bundled lab with simulated controls');
+  // Exercise the bundled opt-in paths with controlled pixels and local downloads.
+  let image=nodes.frame.getContext().getImageData(),blob;
+  sandbox.Image=class{async decode(){this.naturalWidth=image.width;this.naturalHeight=image.height}};
+  sandbox.URL={createObjectURL(value){blob=value;return 'blob:local'},revokeObjectURL(){}};
+  sandbox.setTimeout=fn=>fn();
+  sandbox.document.createElement=tag=>{
+    if(tag==='a')return {click(){}};
+    assert.equal(tag,'canvas');
+    return {getContext:()=>({drawImage(){},getImageData:()=>image}),
+      toBlob:callback=>callback(new Blob([image.data],{type:'image/png'}))};
+  };
+  nodes.photos.files=[{size:100,name:'private.png'}];
+  await nodes.scan.onclick();
+  assert.equal(nodes.stats.hidden,true);
+  assert.match(nodes.result.textContent,/0 bytes reconstructed/);
+  nodes.reset.onclick();
+  nodes.inspect.checked=true;
+  await nodes.scan.onclick();
+  assert.match(nodes.summary.textContent,/accepted.*4\/4 corners.*8.00 px/);
+  nodes.report.onclick();
+  const report=await blob.text();
+  assert(!report.includes('private.png'));
+  const [event]=JSON.parse(report).events;
+  assert.equal(event.verified,true);
+  for(const key of ['id','bytes','data'])assert(!(key in event));
+  nodes.reset.onclick();
+  image.data.fill(255);
+  await nodes.scan.onclick();
+  assert.match(nodes.summary.textContent,/markers.*0\/4 corners/);
+  assert.equal(nodes.save.hidden,true);
+  assert.equal(nodes.capture.hidden,false);
+  await nodes.capture.onclick();
+  assert.equal(blob.type,'image/png');
+  nodes.inspect.checked=false;nodes.inspect.onchange();
+  assert.equal(nodes.stats.hidden,true);
+  console.log('PASS bundled lab with simulated controls, capture diagnostics and exports');
 }
 test().catch(e=>{console.error(e);process.exitCode=1});

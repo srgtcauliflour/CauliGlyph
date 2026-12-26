@@ -1,0 +1,76 @@
+# Replaying CC1 captures offline
+
+Node 20+ and the repository are sufficient. Keep the original display PNGs separate from camera images. The lab and command line perform no network requests.
+
+## Establish the controls
+
+~~~sh
+node tools/capture.cjs generate captures
+node tools/capture.cjs replay captures/controls.json
+node tools/lab.cjs
+~~~
+
+Use a new directory. The generator checks the raw RGBA path, writes 896 × 896 PNGs, then reads the saved files and verifies them against the original bytes. Each depth gets seven deterministic cases. For capacity C these are empty, one byte, C, C + 1, 3C + 17, a repeated byte for 2C, and UTF-8 text. The four binary tests use a fixed SHA-256 counter stream. Each manifest pins the full expected digest. Keep the generated .bin files unchanged.
+
+## First camera session
+
+1. Display `d1-full-0.png` on another screen. Keep all four corners in view and photograph it straight on. Repeat with `d2-full-0.png` and `d3-full-0.png` at the same displayed width, brightness and distance. Keep failures too.
+2. On a device with an offline browser, open **dist/CauliGlyph.html → Decode**. Check **Include capture diagnostics**, choose one saved photo, then **Read images**. **Save diagnostics** exports measurements for the processed images in this batch. **Save replay PNG** exports the single image as sampled, including the background, even if decoding failed. Save before changing the selection or resetting. No camera permission is requested.
+3. Put the three replay PNGs in the control directory as `photo-d1.png`, `photo-d2.png` and `photo-d3.png`. The generated `camera.example.json` already has the corresponding expected digests. You can also supply a non-interlaced 8-bit RGB/RGBA PNG directly, up to 5 megapixels and 32 MiB. Browser import reduces the longest side to at most 2,000 pixels. Keep both original and tested resolutions in session notes.
+4. Run the commands below. Use a fresh output filename for each JSON report. Each event corresponds to the same position in the run's capture list.
+5. Repeat with a second screen and camera before drawing cross-device conclusions. Record anonymous device labels, display size in pixels and mm, zoom, lighting, tilt, distance, orientation, time budget and any focus or motion changes. Change one condition per session. Keep print trials separate.
+
+~~~sh
+node tools/capture.cjs replay captures/camera.example.json
+node tools/capture.cjs replay captures/camera.example.json --json > captures/session-01.json
+~~~
+
+The lab's JSON is a diagnostic report. Replay uses a manifest and PNGs. The report excludes filenames, image content, identifiers and payloads. The PNG contains visible data. Use synthetic payloads, obtain consent, check backgrounds and remove location metadata before sharing any images. Keep notes on permitted uses. The repository ignores directories named `captures`.
+
+## Manifest and metrics
+
+A minimal example for the generated depth 3 full frame follows. Copy the matching run from controls.json for other payloads. Use simple sibling filenames with letters, digits, underscores or hyphens. Expected bytes must match the digest before replay starts.
+
+~~~json
+{
+  "version": 1,
+  "source": "camera",
+  "runs": [
+    {
+      "depth": 3,
+      "expected": "d3-full.bin",
+      "sha256": "efb6f146c64a1bb0d7afbcb344cd3341e1583b67546b57fba840042248139d58",
+      "captures": ["photo-d3.png"]
+    }
+  ]
+}
+~~~
+
+- Each manifest has one source from `control`, `synthetic`, `camera` or `print`. Maximum 1 MiB, 256 runs, 4,096 total captures. Each run uses a fresh assembly. Include misses, repeats and unrelated images in acquisition order. An empty capture list records an unsuccessful transfer.
+- Supply optional `presentations` for the number displayed, `timeout` for an unsuccessful run that exhausted the budget, and positive `elapsedMs` for measured wall time from first presentation to verification or abandonment. Include waiting, retries and failed attempts. End the log at verification for a timed transfer. The replayer examines every listed image, including repeats.
+- Verified bytes per second divides bytes from completed runs by total supplied seconds including failures. A group missing any duration shows a dash. Replay duration and per-image processing time measure local computation only. Presentation counts are reported in JSON when complete.
+- `file` means unavailable or out of limits. `png` means invalid or unsupported container. `foreign` means wrong depth, size or transfer ID. `mismatch` means the ID matched but the fragment bytes differed. None enters the assembly. Duplicates count separately. Final success requires assembly verification and byte equality. Missing indices are zero-based.
+- Exit 0 means all transfers verified without a mismatching fragment. Other rejected images still appear in the report. Exit 2 means incomplete runs or any mismatching fragment. Exit 1 indicates a setup or execution error, such as a malformed manifest or changed reference file.
+
+## Reader diagnostics
+
+`glyph.inspectOptical(image)` returns `{frame, error, diagnostics}`. Success has the same frame as `readOptical` and a null error. Failure has a null frame. Only log the diagnostics object. The frame itself contains bytes. Normal `readOptical` retains its throwing API.
+
+The diagnostic stage is input, markers, projection, sampling, calibration, correction, header, crc, bounds or decoded. Each quadrant records candidate count and selected score (lower is better) clockwise from top left. Estimated pixels per cell equals the mean adjacent marker distance divided by 100. Each rotation records first-swatch contrast. Each depth attempt records minimum RGB distance between active colours on either strip and corrections per successfully processed block. Failed guesses are expected even on valid images. When all guesses fail, the summary favours the attempt that progressed furthest. A rejection stage identifies a failed check. It cannot identify the physical cause alone.
+
+## Reproduce the distorted controls
+
+~~~sh
+node tests/optical.cjs --save captures/sim
+node tools/capture.cjs replay captures/sim/synthetic.json
+~~~
+
+Linux, Node 24.24.0, 26 December 2026. Same seeded fixtures before and after instrumentation. Each depth passed all eight trials at each of 336, 448 and 672 pixels and rejected all eight at 224 pixels. The second command therefore exits 2. Each run carries one full frame.
+
+| Depth | Clean transfers | Distorted transfers | Marker failures | Correction failures | Incorrect accepted payloads |
+|---|---:|---:|---:|---:|---:|
+| 1 | 7/7 | 24/32 | 0 | 8 | 0 |
+| 2 | 7/7 | 24/32 | 0 | 8 | 0 |
+| 3 | 7/7 | 24/32 | 0 | 8 | 0 |
+
+Correction was the only observed rejection stage (24/96). All 24 rejected images measured 1.68–1.69 pixels per cell. No other stage rejected a capture. The combined warp, noise, tint and blur prevent attributing the failures to any one effect. Test the same payloads with individual effects removed and compare real photos before tuning the reader. No physical throughput has been measured.
