@@ -2,7 +2,9 @@
 
 **Owner** [SrgtCauliflour](https://github.com/srgtcauliflour) · **Repository** [CauliGlyph](https://github.com/srgtcauliflour/CauliGlyph) · **Snapshot** 26 December 2026 · **Package** 0.3.0
 
-This is a guide to the [reviewed implementation at dfd16c7](https://github.com/srgtcauliflour/CauliGlyph/tree/dfd16c70313ba18b8b67d4585b500ce300fbfff0). The document itself was added later. Inspect the current branch and [Actions](https://github.com/srgtcauliflour/CauliGlyph/actions) for subsequent changes.
+The [original reviewed implementation](https://github.com/srgtcauliflour/CauliGlyph/tree/dfd16c70313ba18b8b67d4585b500ce300fbfff0) now has [opt-in diagnostics and replay at b924ac0](https://github.com/srgtcauliflour/CauliGlyph/commit/b924ac00d228bc6625ec23700bccdc5766f5c94a). CC1 and the original throwing API are unchanged. Inspect the current branch and [Actions](https://github.com/srgtcauliflour/CauliGlyph/actions) for subsequent changes.
+
+**Start here for camera work.** Follow [CAPTURES.md](CAPTURES.md). Generate controls, display the three full-frame PNGs and replay real photographs with the matching manifest. The first physical session is outstanding. No private photos are bundled.
 
 ## 1. The experience we are trying to build
 
@@ -59,6 +61,7 @@ The lab's **Play** control advances every 650 ms and wraps. This is a display ti
 | Location | What lives there |
 |---|---|
 | [cauliglyph.js](cauliglyph.js) | Single CommonJS and classic browser library. Search by function name. The optical codec operates on byte and pixel arrays without a DOM. |
+| [tools/capture.cjs](tools/capture.cjs), [tests/capture.cjs](tests/capture.cjs) | Deterministic controls, capture manifest replay, metrics, failure handling and golden CC1 raster |
 | [png.cjs](png.cjs) | Node PNG adapter using built-in zlib. Handles supported pixel formats and PNG filters. Keep image container handling separate from the optical bitstream. |
 | [cli.cjs](cli.cjs) | Batch send and receive, directory and size limits, numbered PNG output and exclusive destination creation |
 | [web/template.html](web/template.html), [web/ui.js](web/ui.js) | Controls, canvas, still-image import, playback, partial assembly and downloads |
@@ -89,6 +92,7 @@ async function selfCheck(input) {
 - `encode` snapshots a Uint8Array, including a Node Buffer. It computes a payload identifier and returns a lazy renderer. Render the frame you need. Do not retain thousands of RGBA images.
 - `tx.frame(index, scale)` is zero-based. The scale is an integer from 2 to 19, default 8. It returns width, height and row-major RGBA data in a Uint8ClampedArray. Each 896 × 896 default raster occupies 3,211,264 bytes before PNG compression.
 - `readOptical(image)` is synchronous and can throw. A successful result includes `index`, `total`, `size`, `depth`, `id`, `bytes` and `repairs`. The repair count is corrected codeword bytes for that frame. It is neither the number of bad pixels nor an estimate of missing frames.
+- `inspectOptical(image)` returns a frame or null, an error string or null, and stage, timing, marker and per-attempt measurements in `diagnostics`. Log only the diagnostics. Browser Decode can save a report and, separately, the pixels of a single image with explicit user action.
 - `Assembly.add` validates the identity and bounds, copies the fragment and returns null until the set is complete. After full verification it returns a Uint8Array, possibly zero-length. Track completion explicitly. An empty file is a valid result.
 - `decode(images)` accepts a finite iterable or async iterable. It consumes all supplied images and throws on invalid or incomplete input. For continuous capture, use a persistent Assembly and catch individual frame failures. Stop on the first verified complete result.
 - For asynchronous live adapters, serialise updates to one assembly or use transfer-specific queues. Avoid overlapping heavy decodes. Discard stale capture work once the transfer completes or the user resets it.
@@ -162,13 +166,13 @@ The Linux handoff run used Node 24.24. Both the Node tests and optional JPEG scr
 - **330 Reed-Solomon trials** exercise 0 through 32 distinct erroneous codeword bytes with ten trials per count. These exercise block correction independently of camera location.
 - **Shuffled and duplicate frames** reconstruct successfully. A mismatched transfer ID is rejected. A 12 × 12 damaged data patch was corrected at each depth. The runs reported 24, 48 and 72 total corrected bytes across their respective blocks. Do not infer a universal damage-area guarantee.
 - **Synthetic capture** uses new data, quarter turns with a small angular offset, perspective, subpixel interpolation, shading, tint, noise and blur. The eight cases per depth at each of 336, 448 and 672 image pixels all passed, 72 successes total. All 24 cases at 224 pixels were rejected. The margins and warp reduce effective cell size. These are observations about the fixture, not a physical camera threshold.
-- **Test coverage gap.** [optical.cjs](tests/optical.cjs) asserts the complete pass count at scale 6. It prints the lower-scale counts. A green run alone does not guarantee the same lower-scale results. Preserve the counts in a report and investigate any drift.
+- **Test coverage.** [optical.cjs](tests/optical.cjs) now asserts all eight passes per depth at scales 6, 4 and 3. It prints the scale 2 count to allow improvement. Preserve the counts in a report and investigate any drift.
 - **JPEG experiment** with ImageMagick 6 `convert` tested 18 aligned combinations of three depths, scales 4/6/8, quality 55/85 and 4:2:0 chroma sampling. All 18 verified. Inspect output for rejected cases because the script reports them separately. No camera sensor, rolling shutter or display subpixel grid is present.
 - **Unverified** real screen-to-camera scanning, live video, printing, photocopying, long-duration heating, sunlight, screen refresh mismatch, real browser camera permissions and device-specific colour processing. No product claim should treat these as demonstrated capabilities.
 
 ## 8. Recommended first milestone — real captures
 
-Create an opt-in capture benchmark that can replay saved frames without a camera. Keep the frame format fixed initially. Retain both successful and failed captures, with consent. Use synthetic payloads, remove personal background details and location metadata before sharing examples, and document the permitted use of every test asset.
+The offline benchmark is implemented. Linux Node 24.24.0 verified 21/21 generated transfers (36 frames) and 72/96 saved synthetic transfers. All 24 rejections reached correction at 1.68–1.69 estimated pixels per cell. The same seeded captures had identical outcomes before instrumentation. No accepted payload differed from its expected bytes. The optional JPEG experiment passed 18/18. Browser controls and downloads were exercised with a simulated DOM. Actual browser, camera and display trials remain open. Keep the frame format fixed initially. Retain both successful and failed captures, with consent. Use synthetic payloads, remove personal background details and location metadata before sharing examples, and document the permitted use of every test asset.
 
 ### Capture plan
 
@@ -176,7 +180,7 @@ Create an opt-in capture benchmark that can replay saved frames without a camera
 2. Prove the direct RGBA and PNG paths first. Display the same images on at least two screen types when available. The owner's iPhone is a useful first camera. Include a second camera or lower-end device before claiming cross-device performance.
 3. Start centred and front-facing. Record the displayed square width, viewport scaling, capture resolution and how many image pixels span the actual symbol. Repeat at increasing distance and tilt. Test both landscape and portrait. Vary one factor at a time before combining stressors.
 4. Add moderate glare, different display brightness, warmer/cooler lighting, autofocus changes, motion, partial occlusion and clutter. Keep a clean control for every test session. Compare printed pages separately from emissive screens.
-5. Record failure stage, estimated pixels per cell, marker scores, calibrated colour separation, repair counts, accepted index, duplicates and elapsed time. Future diagnostics should expose those fields behind an explicit option. The current public API exposes only some of them.
+5. Record failure stage, estimated pixels per cell, marker scores, calibrated colour separation, repair counts, accepted index, duplicates and elapsed time. Use the optional diagnostics and replay report. Enter measured elapsed time per run separately from decoder processing time.
 6. Repeat runs with held-out devices and payloads. Save an anonymised manifest and aggregate results alongside small replayable fixtures. Keep device-specific tuning out of the reference test split.
 
 ### Measure what the user experiences
@@ -248,4 +252,4 @@ For integration run `node examples/with-core.cjs ../CauliCore` with sibling chec
 - For decoder changes, publish results on the same capture corpus before and after. For encoder changes, supply golden frames, old-reader behaviour, migration guidance and a reproducible capacity calculation.
 - Preserve evidence of failures. Record environment, camera, display, exact test conditions, commands and scope. Separate simulated, generated PNG, actual browser and physical-device results.
 - Update this handoff when behaviour or direction changes. Record the relevant commit, completed work, unresolved choices and the next smallest experiment. The reviewed repository has no licence file and is marked private for npm publication. Confirm licensing before making redistribution claims.
-- **Suggested next change:** add structured diagnostics and a saved-capture replay benchmark. Keep CC1 fixed. Use the results to choose between improving geometry, colour classification and temporal recovery.
+- **Next experiment.** Capture the first three full-frame photos at fixed display width and distance. Retain clean controls and failed photos with consent. Compare the rejection stages and measured pixels per cell against the synthetic baseline. Separately vary blur and sampling scale to isolate the low-resolution loss. Defer receiver tuning until there is physical evidence. First-frame latency, CPU, peak memory, energy and thermal measurements remain outside the current replay report.
