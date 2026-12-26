@@ -3,10 +3,10 @@ const fs=require('node:fs'),path=require('node:path');
 let s=908231;
 function rand(){s^=s<<13;s^=s>>>17;s^=s<<5;return (s>>>0)/4294967296}
 const bytes=n=>Uint8Array.from({length:n},()=>rand()*256);
-function distort(src,turn,tilt,noise,scale){
+function distort(src,turn,tilt,noise,scale,angleOffset=.06){
   // Inverse projective warp with subpixel sampling, shading, tint and additive noise.
   const w=scale*112,n=src.width,data=new Uint8ClampedArray(w*w*4);
-  const angle=turn*Math.PI/2+.06,cs=Math.cos(angle),sn=Math.sin(angle);
+  const angle=turn*Math.PI/2+angleOffset,cs=Math.cos(angle),sn=Math.sin(angle);
   for(let j=0,k=0;j<w;j++)for(let i=0;i<w;i++,k+=4){
     const u=(i+.5)/w-.5,v=(j+.5)/w-.5,den=.84+tilt*u-.04*v;
     const x=((u*cs-v*sn)/den+.5)*n-.5,y=((v*cs+u*sn)/den+.5)*n-.5;
@@ -21,11 +21,11 @@ function distort(src,turn,tilt,noise,scale){
   }
   return {width:w,height:w,data};
 }
-function blur(image){
+function blur(image,weight=.25){
   const {data,width:w,height:h}=image,t=data.slice();
   for(const step of [4,4*w]){
     t.set(data);
-    for(let i=step;i<data.length-step;i++)data[i]=(t[i-step]+2*t[i]+t[i+step])/4;
+    for(let i=step;i<data.length-step;i++)data[i]=(t[i-step]+t[i+step])*weight+t[i]*(1-2*weight);
   }
   return image;
 }
@@ -69,6 +69,12 @@ async function main(){
           manifest.runs.push({depth:d,expected:name+'.bin',sha256:Buffer.from(hash).toString('hex'),captures:[name+'.png']});
         }
         const {frame:result,diagnostics}=c.inspectOptical(img);
+        if(scale===2){
+          const baseline=c.inspectOptical(img,{recovery:false});
+          assert.equal(baseline.frame,null);
+          assert.equal(baseline.diagnostics.stage,'correction');
+          assert.equal(diagnostics.pass,'recovery');
+        }else assert.equal(diagnostics.pass,'standard');
         if(!result){
           assert.throws(()=>c.readOptical(img));
           failed++;
@@ -79,9 +85,10 @@ async function main(){
         assert(c.equal(result.bytes,target));matches++;
       }
       console.log('  ',scale,'pixels / cell before margins:',matches,'verified,',failed,'rejected');
-      if(scale>=3)assert.equal(matches,8);
+      assert.equal(matches,8);
     }
   }
   if(dir)save('synthetic.json',JSON.stringify(manifest,null,2)+'\n');
 }
-main().catch(e=>{console.error(e);process.exitCode=1});
+module.exports={distort,blur};
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1});

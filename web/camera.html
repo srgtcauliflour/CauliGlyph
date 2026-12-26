@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en-AU">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'">
+<title>CauliGlyph · Camera test</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef1ee;color:#102f32;font:16px/1.5 system-ui,sans-serif}
+main{width:min(100%,1370px);margin:auto;display:grid;grid-template-columns:340px 1fr;align-items:center;gap:40px;padding:32px;min-height:100vh}
+header{font-size:19px;font-weight:750;letter-spacing:-.6px;display:flex;align-items:center;gap:10px}
+header span{background:#0b5148;color:#9af3c7;padding:5px 8px;border-radius:6px;font:700 13px monospace;letter-spacing:0}
+h1{font-size:clamp(32px,4vw,44px);line-height:1.08;letter-spacing:-.055em;margin:28px 0 18px}
+p{margin:12px 0;color:#42595b;font-size:15px}
+nav{display:flex;gap:6px;margin-top:22px}
+button,label{font:600 14px system-ui;color:inherit;border:1px solid #acbdb8;border-radius:9px;cursor:pointer;padding:12px 6px;background:transparent}
+button{flex:1}button[aria-pressed=true],label{background:#0b5148;color:white;border-color:#0b5148}
+label{display:block;text-align:center}label:focus-within,button:focus-visible{outline:3px solid #e49718}
+input{width:1px;height:1px;position:absolute;opacity:0}
+#spec{font:600 13px/1.4 monospace;color:#0b5148;margin-top:10px}
+section{border-top:1px solid #bacac4;margin-top:24px;padding-top:16px}
+small{display:block;color:#526867;font-size:13px;margin-top:10px}
+figure{margin:0;display:grid;place-items:center;min-width:0}
+img{display:block;width:min(100%,896px,calc(100vh - 64px));image-rendering:pixelated;height:auto;background:white}
+#result{font-size:15px;font-weight:600;overflow-wrap:anywhere}
+#result[data-ok=true]{color:#076445}#result[data-ok=false]{color:#9c3718}
+#download{padding:9px 16px}
+@media(max-width:850px){main{display:flex;flex-direction:column;gap:20px;padding:18px;justify-content:center}
+aside,figure{width:100%}figure{order:-1}h1{margin:12px 0 8px;font-size:28px}nav{margin-top:14px}section{margin-top:16px}}
+</style>
+<main>
+<aside>
+<header><span>CC1</span> CauliGlyph</header>
+<h1>Camera test</h1>
+<p>Show this page on a second screen. Take one photo of each target from the same spot. Keep all four black squares and the white border in view.</p>
+<nav aria-label="Select target">
+<button id="d1">2 colours</button>
+<button id="d2">4 colours</button>
+<button id="d3">8 colours</button>
+</nav>
+<p id="spec" aria-live="polite"></p>
+<section>
+<strong>Check a photo</strong>
+<p>Select the matching target above, then open its photo. Repeat for each target.</p>
+<label>Choose photo<input id="photo" type="file" accept="image/*"></label>
+<p id="result" role="status"></p>
+<button id="download" hidden>Save test report</button>
+<small id="count"></small>
+<small>Offline. Photos stay on this device. The report includes measurements only. Reloading clears the session.</small>
+</section>
+</aside>
+<figure><img id="target" alt="CC1 camera test target"></figure>
+</main>
+<script>
+/*BUNDLE*/
+</script>
+</html>

@@ -146,6 +146,7 @@ $('scan').onclick=()=>busy(async()=>{
     const summary=[events.length+' checked',bad+' rejected','Last image · '+lastEvent.stage];
     if(markers!==undefined)summary.push(markers+'/4 corners');
     if(lastEvent.pixelsPerCell)summary.push(lastEvent.pixelsPerCell.toFixed(2)+' px/cell');
+    if(lastEvent.pass==='recovery')summary.push('Low-resolution retry');
     $('summary').textContent=summary.join(' · ');
     $('stats').hidden=false;$('capture').hidden=!replayCanvas;
   }

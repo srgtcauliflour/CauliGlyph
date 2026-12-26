@@ -201,12 +201,12 @@ function separation(top,bottom,depth){
   return min;
 }
 function readOptical(image){return readFrame(image)}
-function inspectOptical(image){
+function inspectOptical(image,{recovery=true}={}){
   const now=()=>globalThis.performance?.now()??Date.now();
   const start=now(),diagnostics={stage:'input',orientations:[],attempts:[]};
   let frame=null,error=null;
   try{
-    frame=readFrame(image,diagnostics);
+    frame=readFrame(image,diagnostics,recovery);
     diagnostics.stage='decoded';
   }catch(e){
     error=e.message;
@@ -214,15 +214,84 @@ function inspectOptical(image){
   diagnostics.elapsedMs=now()-start;
   return {frame,error,diagnostics};
 }
-function readFrame(image,diag){
-  const {width:w,height:h,data}=image,points=markers(image,diag);
-  if(diag){
-    // Adjacent marker centres are 100 cells apart. Average all four edges.
-    diag.pixelsPerCell=points.reduce((sum,[x,y],i)=>{
-      const [a,b]=points[(i+1)%4];
-      return sum+Math.hypot(a-x,b-y);
-    },0)/400;
+// A binary threshold shifts a small ring's centroid by a fraction of a cell.
+// Reweight the original luminance inside a local window around each candidate.
+function refineMarkers({data,width:w,height:h},points){
+  return points.map(([x,y],i)=>{
+    const [ax,ay]=points[(i+1)%4],[bx,by]=points[(i+3)%4];
+    const cell=Math.min(Math.hypot(ax-x,ay-y),Math.hypot(bx-x,by-y))/100;
+    const radius=5.8*cell;
+    let sx=0,sy=0,mass=0;
+    for(let v=Math.max(0,Math.floor(y-radius));v<h&&v<=y+radius;v++){
+      for(let u=Math.max(0,Math.floor(x-radius));u<w&&u<=x+radius;u++){
+        const p=4*(v*w+u);
+        const weight=Math.max(0,200-(data[p]+2*data[p+1]+data[p+2])/4);
+        sx+=(u+.5)*weight;sy+=(v+.5)*weight;mass+=weight;
+      }
+    }
+    if(!mass||Math.hypot(sx/mass-x,sy/mass-y)>cell*.6)return [x,y];
+    return [sx/mass,sy/mass];
+  });
+}
+
+// Symmetric, unit-gain, regularised inverse of a [1,2,1]/4 blur.
+// Cosine coefficients of H/(H²+0.015), H=(1+cos(w))/2, truncated
+// to radius six and normalised. Keep intermediate RGB unclipped.
+const sharpen=[2.050854,-.444463,-.272763,.453597,-.385350,.246469,-.122917];
+function recoverPixels(image,points){
+  const refined=refineMarkers(image,points);
+  const xs=refined.map(p=>p[0]),ys=refined.map(p=>p[1]);
+  const left=Math.max(0,Math.floor(Math.min(...xs))-12);
+  const top=Math.max(0,Math.floor(Math.min(...ys))-12);
+  const width=Math.min(image.width,Math.ceil(Math.max(...xs))+12)-left;
+  const height=Math.min(image.height,Math.ceil(Math.max(...ys))+12)-top;
+  // Only the marker bounding box and a small border enter this retry.
+  const data=new Float32Array(width*height*4);
+  for(let y=0;y<height;y++){
+    const start=4*((y+top)*image.width+left);
+    for(let i=0;i<4*width;i++)data[4*y*width+i]=image.data[start+i];
   }
+  const line=new Float32Array(Math.max(width,height));
+  function filter(start,stride,n){
+    for(let ch=0;ch<3;ch++){
+      for(let i=0;i<n;i++)line[i]=data[start+stride*i+ch];
+      for(let i=6;i<n-6;i++){
+        let value=line[i]*sharpen[0];
+        for(let j=1;j<sharpen.length;j++)value+=sharpen[j]*(line[i-j]+line[i+j]);
+        data[start+stride*i+ch]=value;
+      }
+    }
+  }
+  for(let y=0;y<height;y++)filter(y*width*4,4,width);
+  for(let x=0;x<width;x++)filter(x*4,width*4,height);
+  return {image:{width,height,data},points:refined.map(([x,y])=>[x-left,y-top])};
+}
+function readFrame(image,diag,recovery=true){
+  const points=markers(image,diag);
+  // Adjacent marker centres are 100 cells apart. Average all four edges.
+  const pitch=points.reduce((sum,[x,y],i)=>{
+    const [a,b]=points[(i+1)%4];
+    return sum+Math.hypot(a-x,b-y);
+  },0)/400;
+  if(diag)diag.pixelsPerCell=pitch;
+  const frame=scanFrame(image,points,diag,'standard');
+  if(frame)return frame;
+  if(recovery&&pitch>=1.25&&pitch<=2.75){
+    const retry=recoverPixels(image,points);
+    const restored=scanFrame(retry.image,retry.points,diag,'recovery');
+    if(restored)return restored;
+  }
+  if(diag){
+    // Report the furthest validated candidate, never the last guess by default.
+    const rank=a=>a.stage==='bounds'?100:a.stage==='crc'?99:
+      a.stage==='header'?1:2*a.blockRepairs.length;
+    const best=diag.attempts.reduce((b,a)=>!b||rank(a)>rank(b)?a:b,null);
+    diag.stage=best?.stage??'calibration';
+  }
+  throw Error('Frame failed error correction. Try a sharper image or a lower colour depth.');
+}
+function scanFrame({width:w,height:h,data},points,diag,pass){
+  if(diag)diag.pass=pass;
   for(let turn=0;turn<4;turn++){
     if(diag)diag.stage='projection';
     const project=projection(points);
@@ -238,7 +307,7 @@ function readFrame(image,diag){
     }
     const top=ink.map((_,i)=>sample(21+10*i,10.5)),bottom=ink.map((_,i)=>sample(21+10*i,101.5));
     const contrast=top[1].reduce((s,c,i)=>s+c-top[0][i],0);
-    if(diag)diag.orientations.push({turn,contrast});
+    if(diag)diag.orientations.push({pass,turn,contrast});
     if(contrast>130){
       const values=[null,new Uint8Array(8160),new Uint8Array(8160),new Uint8Array(8160)];
       for(let y=0,n=0;y<85;y++){
@@ -256,21 +325,14 @@ function readFrame(image,diag){
         }
       }
       for(const depth of [3,2,1]){
-        const attempt=diag && {turn,depth,separation:separation(top,bottom,depth),blockRepairs:[]};
+        const attempt=diag && {pass,turn,depth,separation:separation(top,bottom,depth),blockRepairs:[]};
         if(diag)diag.attempts.push(attempt);
         try{return frameData(values[depth],depth,attempt)}catch{}
       }
     }
     points.push(points.shift());
   }
-  if(diag){
-    // Report the furthest validated candidate, never the last guess by default.
-    const rank=a=>a.stage==='bounds'?100:a.stage==='crc'?99:
-      a.stage==='header'?1:2*a.blockRepairs.length;
-    const best=diag.attempts.reduce((b,a)=>!b||rank(a)>rank(b)?a:b,null);
-    diag.stage=best?.stage??'calibration';
-  }
-  throw Error('Frame failed error correction. Try a sharper image or a lower colour depth.');
+  return null;
 }
 class Assembly{
   constructor(){this.parts=new Map()}

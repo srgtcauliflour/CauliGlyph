@@ -74,7 +74,7 @@ function validate(manifest){
   }
 }
 
-async function runCapture(dir,run){
+async function runCapture(dir,run,recovery){
   const {depth,expected,sha256,captures,elapsedMs,presentations}=run;
   const bytes=load(path.join(dir,expected),glyph.MAX);
   requireValue(digest(bytes)===sha256,'Expected payload failed its SHA-256 check.');
@@ -92,7 +92,7 @@ async function runCapture(dir,run){
       event.stage='png';
       image=png.decode(encoded);
     }catch{continue}
-    const {frame,diagnostics}=glyph.inspectOptical(image);
+    const {frame,diagnostics}=glyph.inspectOptical(image,{recovery});
     Object.assign(event,{width:image.width,height:image.height},diagnostics);
     if(!frame)continue;
     if(frame.depth!==depth||frame.size!==bytes.length||!glyph.equal(frame.id,id)){
@@ -125,13 +125,16 @@ async function runCapture(dir,run){
 
 function summarise(runs){
   const failures=new Map();
-  let accepted=0,duplicates=0,verified=0,verifiedBytes=0,timeouts=0,missing=0;
+  let accepted=0,recovered=0,duplicates=0,verified=0,verifiedBytes=0,timeouts=0,missing=0;
   for(const r of runs){
     if(r.verified){verified++;verifiedBytes+=r.bytes}
     if(r.timeout)timeouts++;
     missing+=r.missing.length;
     for(const e of r.events){
-      if(e.stage==='accepted')accepted++;
+      if(e.stage==='accepted'){
+        accepted++;
+        if(e.pass==='recovery')recovered++;
+      }
       else if(e.stage==='duplicate')duplicates++;
       else failures.set(e.stage,(failures.get(e.stage)||0)+1);
     }
@@ -139,43 +142,43 @@ function summarise(runs){
   const elapsedMs=runs.every(r=>r.elapsedMs!==undefined)?runs.reduce((n,r)=>n+r.elapsedMs,0):null;
   const presentations=runs.every(r=>r.presentations!==undefined)?runs.reduce((n,r)=>n+r.presentations,0):null;
   const ranked=[...failures].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
-  return {runs:runs.length,verified,failed:runs.length-verified,timeouts,verifiedBytes,accepted,duplicates,
+  return {runs:runs.length,verified,failed:runs.length-verified,timeouts,verifiedBytes,accepted,recovered,duplicates,
     missing,failures:Object.fromEntries(ranked),elapsedMs,presentations,
     verifiedBytesPerSecond:elapsedMs===null?null:verifiedBytes*1000/elapsedMs};
 }
 
-async function replay(file){
+async function replay(file,{recovery=true}={}){
   const manifest=JSON.parse(load(file,MiB));
   validate(manifest);
   const runs=[];
-  for(const run of manifest.runs)runs.push(await runCapture(path.dirname(file),run));
+  for(const run of manifest.runs)runs.push(await runCapture(path.dirname(file),run,recovery));
   const byDepth={};
   for(const depth of [1,2,3]){
     const group=runs.filter(r=>r.depth===depth);
     if(group.length)byDepth[depth]=summarise(group);
   }
-  return {version:1,source:manifest.source,byDepth,overall:summarise(runs),runs};
+  return {version:1,source:manifest.source,recovery,byDepth,overall:summarise(runs),runs};
 }
 function print(report){
   console.log('CC1 replay ('+report.source+')');
-  console.log('Depth | Verified | Failed | Timeout | Unique | Duplicates | Missing | Verified B/s | Rejected by stage');
+  console.log('Depth | Verified | Failed | Timeout | Unique | Recovered | Duplicates | Missing | Verified B/s | Rejected by stage');
   for(const [depth,s] of [...Object.entries(report.byDepth),['All',report.overall]]){
     const reasons=Object.entries(s.failures).map(([k,n])=>k+' '+n).join(', ');
-    console.log([depth,s.verified+'/'+s.runs,s.failed,s.timeouts,s.accepted,s.duplicates,s.missing,
+    console.log([depth,s.verified+'/'+s.runs,s.failed,s.timeouts,s.accepted,s.recovered,s.duplicates,s.missing,
       s.verifiedBytesPerSecond?.toFixed(1)??'—',reasons||'none'].join(' | '));
   }
 }
-async function main([command,file,option,...rest]){
-  if(command==='generate'&&file&&option===undefined){
+async function main([command,file,...options]){
+  if(command==='generate'&&file&&!options.length){
     await generate(file);
     file=path.join(file,'controls.json');
-  }else if(command!=='replay'||!file||rest.length||(option!==undefined&&option!=='--json')){
-    throw Error('node tools/capture.cjs generate NEW_DIRECTORY\nnode tools/capture.cjs replay MANIFEST [--json]');
+  }else if(command!=='replay'||!file||options.some(o=>!['--json','--standard-only'].includes(o))){
+    throw Error('node tools/capture.cjs generate NEW_DIRECTORY\nnode tools/capture.cjs replay MANIFEST [--json] [--standard-only]');
   }
-  const report=await replay(file);
-  if(option==='--json')console.log(JSON.stringify(report,null,2));
+  const report=await replay(file,{recovery:!options.includes('--standard-only')});
+  if(options.includes('--json'))console.log(JSON.stringify(report,null,2));
   else print(report);
   if(report.overall.failed||report.overall.failures.mismatch)process.exitCode=2;
 }
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=1});
-module.exports={generate,replay};
+module.exports={generate,replay,payloads};
