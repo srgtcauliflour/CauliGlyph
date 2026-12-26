@@ -29,8 +29,9 @@ async function verify(image,expected,event){
   const hash=Array.from(await CauliGlyph.sha(bytes),b=>b.toString(16).padStart(2,'0')).join('');
   if(hash!==expected.sha256)return 'The photo did not match the test payload.';
   event.stage='verified';
+  const pass={standard:'first pass',recovery:'low-resolution retry',colour:'adaptive colour retry'};
   return 'Verified '+bytes.length.toLocaleString('en-AU')+' bytes · '+frame.repairs+' corrected · '+
-    diagnostics.pixelsPerCell.toFixed(2)+' px/cell · '+(diagnostics.pass==='recovery'?'recovery pass':'first pass');
+    diagnostics.pixelsPerCell.toFixed(2)+' px/cell · '+pass[diagnostics.pass];
 }
 el('photo').onchange=async()=>{
   const file=el('photo').files[0];

@@ -280,6 +280,9 @@ function readFrame(image,diag,recovery=true){
     const retry=recoverPixels(image,points);
     const restored=scanFrame(retry.image,retry.points,diag,'recovery');
     if(restored)return restored;
+  }else if(recovery&&pitch>2.75){
+    const restored=scanFrame(image,points,diag,'colour');
+    if(restored)return restored;
   }
   if(diag){
     // Report the furthest validated candidate, never the last guess by default.
@@ -289,6 +292,38 @@ function readFrame(image,diag,recovery=true){
     diag.stage=best?.stage??'calibration';
   }
   throw Error('Frame failed error correction. Try a sharper image or a lower colour depth.');
+}
+// On a photographed display the small cells may look quite different from
+// the large swatches. Start with the strip labels, then estimate a local
+// colour for each symbol in five horizontal bands. Never reuse a palette
+// across depths, orientations or frames.
+function adaptColours(samples,values,depth){
+  const colours=1<<depth,band=17*96;
+  for(let start=0;start<values.length;start+=band){
+    const end=start+band;
+    for(let round=0;round<2;round++){
+      const sums=new Float64Array(3*colours),counts=new Uint16Array(colours);
+      for(let i=start;i<end;i++){
+        const label=values[i];
+        counts[label]++;
+        for(let c=0;c<3;c++)sums[3*label+c]+=samples[3*i+c];
+      }
+      // Keep the original decisions if even one colour is poorly supported.
+      if(counts.some(n=>n<16))break;
+      for(let k=0;k<colours;k++)for(let c=0;c<3;c++)sums[3*k+c]/=counts[k];
+      let changed=false;
+      for(let i=start;i<end;i++){
+        let score=Infinity,chosen=values[i];
+        for(let k=0;k<colours;k++){
+          const e=(samples[3*i]-sums[3*k])**2+(samples[3*i+1]-sums[3*k+1])**2+
+            (samples[3*i+2]-sums[3*k+2])**2;
+          if(e<score){score=e;chosen=k}
+        }
+        if(values[i]!==chosen){changed=true;values[i]=chosen}
+      }
+      if(!changed)break;
+    }
+  }
 }
 function scanFrame({width:w,height:h,data},points,diag,pass){
   if(diag)diag.pass=pass;
@@ -310,10 +345,12 @@ function scanFrame({width:w,height:h,data},points,diag,pass){
     if(diag)diag.orientations.push({pass,turn,contrast});
     if(contrast>130){
       const values=[null,new Uint8Array(8160),new Uint8Array(8160),new Uint8Array(8160)];
+      const samples=pass==='colour'?new Float32Array(8160*3):null;
       for(let y=0,n=0;y<85;y++){
         const f=(y+4)/91,palette=top.map((v,k)=>v.map((c,i)=>c*(1-f)+bottom[k][i]*f));
         for(let x=0;x<96;x++){
           const p=sample(8.5+x,14.5+y);let score=Infinity,chosen=0;
+          if(samples)samples.set(p,3*n);
           for(let k=0;k<8;k++){
             const a=palette[k],e=(a[0]-p[0])**2+(a[1]-p[1])**2+(a[2]-p[2])**2;
             if(e<score){score=e;chosen=k}
@@ -327,6 +364,7 @@ function scanFrame({width:w,height:h,data},points,diag,pass){
       for(const depth of [3,2,1]){
         const attempt=diag && {pass,turn,depth,separation:separation(top,bottom,depth),blockRepairs:[]};
         if(diag)diag.attempts.push(attempt);
+        if(samples)adaptColours(samples,values[depth],depth);
         try{return frameData(values[depth],depth,attempt)}catch{}
       }
     }

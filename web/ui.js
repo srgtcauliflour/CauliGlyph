@@ -147,6 +147,7 @@ $('scan').onclick=()=>busy(async()=>{
     if(markers!==undefined)summary.push(markers+'/4 corners');
     if(lastEvent.pixelsPerCell)summary.push(lastEvent.pixelsPerCell.toFixed(2)+' px/cell');
     if(lastEvent.pass==='recovery')summary.push('Low-resolution retry');
+    if(lastEvent.pass==='colour')summary.push('Adaptive colour retry');
     $('summary').textContent=summary.join(' · ');
     $('stats').hidden=false;$('capture').hidden=!replayCanvas;
   }
