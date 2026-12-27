@@ -34,13 +34,15 @@ function depth(){return Number($('depth').value)}
 function paint(){
   if(!packet)return;
   const d=depth(),cap=capacity(d);
-  total=Math.max(1,Math.ceil(packet.length/cap));$('size').textContent=fmt(cap)+' B';index=(index+total)%total;
+  const dataCount=Math.max(1,Math.ceil(packet.length/cap)),repair=!!$('repair').checked;
+  total=dataCount+(repair?CauliGlyph.repairCount(dataCount):0);
+  $('size').textContent=fmt(cap)+' B';index=(index+total)%total;
   $('frames').textContent=fmt(total);$('pager').hidden=$('timing').hidden=total<2;$('expand').hidden=false;
-  const r=raster(optical(packet,d,index,identifier)),canvas=$('frame');
+  const r=raster(optical(packet,d,index,identifier,repair)),canvas=$('frame');
   canvas.width=r.width;canvas.height=r.height;canvas.hidden=false;
   canvas.getContext('2d').putImageData(new ImageData(r.data,r.width,r.height),0,0);
   playbackStatus();
-  $('cap').textContent='Frame '+(index+1)+' of '+total+' · '+fmt(cap)+' bytes available per frame';
+  $('cap').textContent='Frame '+(index+1)+' of '+total+(repair?' · '+(index>=dataCount?'Repair':'Data')+' · '+dataCount+' data + '+(total-dataCount)+' repair':' · '+fmt(cap)+' bytes available per frame');
 }
 
 async function build(){
@@ -83,7 +85,7 @@ $('expand').onclick=()=>{
 };
 $('source').onchange=()=>{if($('source').files.length)$('note').value='';clear()};
 $('note').oninput=()=>{$('source').value='';clear()};
-$('depth').onchange=()=>{stop();index=0;$('proof').textContent='';paint()};
+$('repair').onchange=$('depth').onchange=()=>{stop();index=0;$('proof').textContent='';paint()};
 $('prev').onclick=()=>{stop();index--;paint()};$('next').onclick=()=>{stop();index++;paint()};
 $('play').onclick=()=>{if(clock)stop();else{$('play').textContent='Pause';clock=setInterval(()=>{index++;paint()},Number($('dwell').value)||650);playbackStatus()}};
 $('dwell').onchange=()=>{if(clock){stop();$('play').onclick()}};
@@ -93,8 +95,8 @@ $('image').onclick=()=>busy(async()=>{
 });
 $('verify').onclick=()=>busy(async()=>{
   requireCode();const canvas=$('frame'),frame=readOptical(canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height));
-  const i=frame.index*capacity(frame.depth);
-  check(equal(frame.bytes,packet.subarray(i,i+frame.bytes.length))&&equal(frame.id,identifier.subarray(0,16)));
+  const expected=CauliGlyph.frameBytes(packet,depth(),index,!!$('repair').checked);
+  check(frame.index===index&&frame.depth===depth()&&equal(frame.bytes,expected)&&equal(frame.id,identifier.subarray(0,16)));
   $('proof').textContent='Frame '+(frame.index+1)+' decoded and matched.';
   if(total===1){
     const bytes=await new Assembly().add(frame);
@@ -155,6 +157,7 @@ function showParts(frame){
   const n=asm.parts.size,limit=frame.total;
   $('meter').max=limit;$('meter').value=n;
   $('progress').textContent=n+' of '+limit+' frames · '+frame.repairs+' corrected bytes in last frame';
+  if(asm.parity.size)$('progress').textContent+=' · '+asm.parity.size+' repair frames · '+asm.recovered+' reconstructed';
   const gaps=[];
   for(let i=0;i<limit;i++){
     if(asm.parts.has(i))continue;
@@ -175,12 +178,12 @@ function resetReceiver(){
   $('start').hidden=$('movie').hidden=false;
 }
 async function acceptFrame(frame,current=()=>true,event){
-  const owner=asm,duplicate=owner.parts.has(frame.index);
+  const owner=asm,duplicate=owner.has(frame.index);
   if(event)event.stage='assembly';
   // Don't publish the last part until its digest is verified. Reset or
   // cancellation during Web Crypto must not complete a later session.
-  const final=!duplicate&&owner.parts.size+1===frame.total;
-  const next=final?Object.assign(new Assembly(),{first:owner.first,parts:new Map(owner.parts)}):owner;
+  const final=!duplicate&&frame.total-owner.parts.size<=((frame.parity||owner.parity.size)?17:1);
+  const next=final?owner.clone():owner;
   const bytes=await next.add(frame);
   if(!current()||owner!==asm)return false;
   asm=next;
@@ -221,10 +224,10 @@ const scanner=new LiveScanner($('video'),opticalWorkerSource,{
     if(asm.first&&(!equal(frame.id,asm.first.id)||frame.depth!==asm.first.depth||frame.size!==asm.first.size)){
       rejected++;counts();hint('Different transfer. Reset to switch.');return false;
     }
-    const duplicate=asm.parts.has(frame.index);
+    const duplicate=asm.has(frame.index);
     const done=await acceptFrame(frame,current);
     if(current()&&!done)hint(asm.parts.size+' of '+frame.total+' collected · '+
-      (duplicate?'Already received this frame.':'Received frame '+(frame.index+1)+'.'));
+      (duplicate?'Already received this frame.':frame.parity?'Received repair frame.':'Received frame '+(frame.index+1)+'.'));
     return done;
   }
 });

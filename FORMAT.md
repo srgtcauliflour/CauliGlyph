@@ -30,4 +30,12 @@ CRC uses reflected polynomial 0xedb88320, initial and final XOR 0xffffffff. Spli
 
 Before mapping the interleaved bytes to colours, XOR each with successive mask bytes. Initialise a uint32 state to 0x43535431 per frame. For each byte, XOR the state with itself shifted left by 13, then XOR the updated state with itself shifted right logically by 17, then XOR the result with itself shifted left by 5. Truncate each step to 32 bits. Use the low eight bits of the updated state. This process spreads flat colours and is reversible. It provides no secrecy.
 
-On reception undo masking, deinterleave, correct blocks and verify the frame CRC. Reject indices outside range. Group by depth, length and transfer identifier. Ignore exact duplicates and reject conflicts. All frames are required. Discard padding, verify the payload identifier. Return those exact bytes to the caller. Error correction is per frame. Lost frames need recapture.
+On reception undo masking, deinterleave, correct blocks and verify the frame CRC. Reject indices outside range. Group by depth, length and transfer identifier. Ignore exact duplicates and reject conflicts. Without CP1, all data frames are required. Discard padding, verify the payload identifier. Return those exact bytes to the caller. CC1 block correction operates within a single frame.
+
+## CP1 optional repair frames
+
+The encoder sends the original N = max(1, ceil(L/C)) CC1 frames in order, followed by ceil(N/5) CP1 repair frames. The same optical encoding, palette, capacity C, depth, original file length L, file identifier, CRC, mask and inner block correction apply. Change header bytes 0–2 to ASCII CP1 (43 50 31 hex). The index at offset 8 is N + 16g + r, with zero-based group g and row r. Reject data indices outside [0,N) and repair indices outside [N,N+ceil(N/5)). Each repair payload is exactly C bytes.
+
+Group g covers data indices 80g through min(N,80g+80) exclusive. Let k be its data count. For each row r from 0 through ceil(k/5)−1 and each byte position, XOR the field products of data column j and inverse((80+r) XOR j), for j from 0 through k−1. Use the same GF(256) as CC1. Zero-pad the final partial data frame. The two sets of Cauchy coordinates are disjoint. Every square submatrix is nonsingular.
+
+Given m missing data columns, take m distinct valid rows from this group. XOR out known contributions and solve the m by m system for the unknown columns. Trim padding to L and check the original payload identifier. If fewer than m rows are available, wait for additional frames. Never release an unverified partial payload. Only verified frame indices count, once each. These checks detect corruption but do not authenticate a sender.

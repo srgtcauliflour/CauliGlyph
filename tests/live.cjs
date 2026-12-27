@@ -113,6 +113,15 @@ async function test(){
   await worker.onmessage({data:glyph.inspectOptical(empty)});
   assert.equal(nodes.save.hidden,true);assert.equal(timers.size,0);
   assert.equal(stops,7);
+  nodes.reset.onclick();
+  const protectedTx=await glyph.encode(bytes,{repair:true});
+  for(const i of [0,2,3,4]){
+    sandbox.testFrame=glyph.readOptical(protectedTx.frame(i,4));
+    await run('acceptFrame(testFrame)');
+  }
+  assert.deepEqual(Buffer.from(run('download')),bytes);
+  assert.match(nodes.progress.textContent,/1 reconstructed/);
+  assert.equal(nodes.missing.textContent,'');
   console.log('PASS live assembly, duplicates, gaps, pause, still import, video, interruptions and late callbacks');
 }
 test().catch(e=>{console.error(e);process.exitCode=1});

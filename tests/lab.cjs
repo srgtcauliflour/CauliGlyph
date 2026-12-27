@@ -19,6 +19,10 @@ async function test(){
     nodes.depth.value=String(depth);nodes.depth.onchange();await nodes.verify.onclick();
     assert.match(nodes.proof.textContent,/bytes verified/);
   }
+  nodes.repair.checked=true;nodes.repair.onchange();nodes.next.onclick();await nodes.verify.onclick();
+  assert.match(nodes.cap.textContent,/Repair/);
+  assert.match(nodes.proof.textContent,/Frame 2 decoded and matched/);
+  nodes.repair.checked=false;nodes.repair.onchange();
   nodes.note.value='';await nodes.build.onclick();await nodes.verify.onclick();
   assert.match(nodes.proof.textContent,/All 0 bytes verified/);
   assert(!nodes.err.textContent,nodes.err.textContent);

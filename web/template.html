@@ -61,6 +61,8 @@ footer{color:var(--b);font-size:13px;margin-top:22px}footer p{margin-top:10px;fo
 <label for="source">Choose a file or use the text below</label><input id="source" type="file">
 <label for="note">Plain text · UTF-8</label><textarea id="note" spellcheck="false"></textarea>
 
+<label><input type="checkbox" id="repair"> Add repair frames</label>
+<p>Send one extra frame per five data frames, rounded up. Use an updated reader to recover missing frames.</p>
 <div class="actions"><button id="build" class="main">Generate frames</button><button id="sequence">Play demo</button></div>
 <dl><div><dt>Payload</dt><dd id="orig">—</dd></div><div><dt>Capacity</dt><dd id="size">—</dd></div><div><dt>Frames</dt><dd id="frames">—</dd></div></dl>
 <p>To transport a CauliCore capsule, choose it as the source file. The receiver will recover the capsule byte for byte.</p>
@@ -98,7 +100,7 @@ footer{color:var(--b);font-size:13px;margin-top:22px}footer p{margin-top:10px;fo
 <p id="result" role="status"></p><textarea aria-label="Verified UTF-8 preview" id="plainPreview" rows="7" readonly hidden></textarea>
 <div class="actions"><button id="save" class="main" hidden>Save verified bytes</button></div>
 <p>The output preserves the original bytes. For a CauliCore capsule, load the saved file into CauliCore to reconstruct the original.</p></article></section>
-<footer><span class="tag">● Offline</span><p>Unencrypted. A transfer requires every frame. Keep all four corners visible and avoid glare. The colour reader is experimental.</p></footer>
+<footer><span class="tag">● Offline</span><p>Unencrypted. Use repair frames to cover gaps. Keep all four corners visible and avoid glare. The colour reader is experimental.</p></footer>
 </main>
 <script>
 /*BUNDLE*/

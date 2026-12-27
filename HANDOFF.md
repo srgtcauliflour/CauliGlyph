@@ -1,6 +1,6 @@
 # CauliGlyph engineering handoff
 
-**Owner** [SrgtCauliflour](https://github.com/srgtcauliflour) · **Repository** [CauliGlyph](https://github.com/srgtcauliflour/CauliGlyph) · **Snapshot** 26 December 2026 · **Package** 0.3.0
+**Owner** [SrgtCauliflour](https://github.com/srgtcauliflour) · **Repository** [CauliGlyph](https://github.com/srgtcauliflour/CauliGlyph) · **Snapshot** 28 December 2026 · **Package** 0.3.0
 
 The [original reviewed implementation](https://github.com/srgtcauliflour/CauliGlyph/tree/dfd16c70313ba18b8b67d4585b500ce300fbfff0) now has [opt-in diagnostics and replay at b924ac0](https://github.com/srgtcauliflour/CauliGlyph/commit/b924ac00d228bc6625ec23700bccdc5766f5c94a). [6852bbf](https://github.com/srgtcauliflour/CauliGlyph/commit/6852bbfc6acda1547f2a816d6464ea2782cb7632) adds the optional comparison path, low-resolution retry and standalone camera test. The CC1 wire format and original throwing API are unchanged. Inspect the current branch and [Actions](https://github.com/srgtcauliflour/CauliGlyph/actions) for subsequent changes.
 
@@ -212,7 +212,7 @@ The lab owns an optional camera or local video source outside the codec. A blob 
 
 Controlled tests cover joining mid-loop, repeats, skips, mixed transfers, missing ranges, interruption, still-image completion, recording input and stale callbacks. The Chrome test substitutes a canvas stream for the camera. A physical test should include rolling-shutter combinations and camera interruption. Investigate exposure-friendly dwell times using real display and camera pairs.
 
-Prototype inter-frame erasure correction separately. Compare short systematic groups with repair frames and a fountain-style scheme. Count identifiers, parity, extra frames, memory, CPU and acquisition time. Simulate random loss, long bursts and repeated partial views. Preserve final payload verification. **Today's block parity repairs a damaged frame. It cannot recreate a wholly missing frame.**
+See section 20 for the opt-in CP1 implementation. Compare short systematic groups with repair frames and a fountain-style scheme. Count identifiers, parity, extra frames, memory, CPU and acquisition time. Simulate random loss, long bursts and repeated partial views. Preserve final payload verification. CC1 corrects damaged blocks. CP1 adds whole-frame recovery.
 
 ### Colour, geometry and time together
 
@@ -316,3 +316,11 @@ Next test uses 40 eight-colour symbols per loop at eight symbols per second, rep
 The unchanged section 18 reader recovered all 89,600 bytes independently in both loops of a 369-frame, 30 fps portrait recording. The first assembly matched at zero-based frame 165 (5.500 s including an initial hold). A fresh receiver starting at frame 168 matched at frame 315 (4.900 s later). Both matched the section 18 SHA-256 and original bytes. Of 330 readable views, 227 used adaptive colour, 99 used local alignment and four used colour bleed recovery. The 39 rejections fell between symbols. Counts include holds at both ends. Symbol 2 had only one readable view in the first loop. Sampling alternate frames in that loop missed it for one of two starting offsets. Retain every camera frame for the next replay. The displayed rate was 17,920 payload bytes per second over a five-second loop. Live receiver throughput remains unmeasured.
 
 Next test uses 80 eight-colour symbols at 16 symbols per second, repeated twice in a 48 fps MP4. Keep the same 30 fps camera settings for comparison. Concatenate raw SHA-256 digests of UTF-8 strings formed from `CauliGlyph-16fps-` plus decimal integers 0 through 5599 in order without zero padding or newlines. Both digital loops showed all 80 symbols in sequence. Expect 179,200 bytes with SHA-256 `62dea3047a0c34ba5ed76dc7384ac51a6ad71e96b92b66397d806e01cc0369be`.
+
+## 20. CP1 cross-frame recovery
+
+The unprotected 16-symbol/s test at 30 fps yielded 68/80 and 60/80 data frames. The union missed one-based symbols 19, 23, 36, 49, 54 and 62. At approximately 60 fps one loop yielded 79/80 and the next 80/80, verifying all 179,200 bytes. These are recorded-video replays.
+
+The offline lab, CLI and JS encoder now opt into CP1. See FORMAT.md for the wire layout. The default remains CC1. Assembly stores parity separately and solves gaps per group. Tests cover both historical loss patterns, excessive loss, conflicting duplicates, partial final groups and digest rejection. Replaying the original 30 fps video then adding six clean rendered repair images recovered all six missing frames with exact byte equality. No repair frames were present in that original recording.
+
+Next record the 12-second repair MP4 at 1080p30. Each six-second loop sends the section 19 payload as 80 data plus 16 repair frames at 16 symbols/s. Net displayed rate is 29,867 bytes/s if a whole loop is needed. Both digital loops verified after dropping every fifth data symbol. Test fresh camera footage for each loop independently and combined. Browser sampling and sustained live throughput still need device tests. Keep private recordings out of Git.

@@ -30,7 +30,15 @@ The browser must permit camera access in the current page context. A file previe
 
 When you begin with live video or a recording, the result shows time to first accepted frame and time to verified completion. The clock starts when the preview plays and includes pauses once you have a frame. It excludes time before capture starts. Treat this as receiver timing only.
 
-Each received frame is bound to the same payload ID, size and depth. Repeats cannot advance progress. Missing frames must appear again. Block parity cannot reconstruct a whole unseen frame. Live mode processes the latest view after each decode, so fast playback can require multiple loops.
+Each received frame is bound to the same payload ID, size and depth. Repeats cannot advance progress. Without repair frames, missing data frames must appear again. Live mode processes the latest view after each decode, so fast playback can require multiple loops.
+
+## Optional cross-frame recovery
+
+Enable **Add repair frames** before generating or playing a sequence. The receiver detects the extra frames automatically. Existing CC1 data images are unchanged. Use an updated reader for protected batches. Legacy batch readers may reject the extra CP1 images.
+
+For every group of up to 80 data frames the sender adds one repair frame per five data frames, rounded up. Any 80 of a full group's 96 distinct frames suffice. A final group of seven sends two extra frames and needs any seven of those nine. Losses beyond one group's budget require more views from that group. If every data frame arrives the receiver can finish before the repairs play.
+
+Use `node cli.cjs send input.bin frames 3 --repair` and `node cli.cjs receive frames output.bin`. In JavaScript use `await glyph.encode(bytes,{depth:3,repair:true})`. Render indices from zero through `tx.count-1`. The first `tx.dataCount` are CC1. The rest are CP1. On receive, `frame.total` counts data only. Check `frame.parity` before treating an index as a data offset. `assembly.recovered` counts reconstructed data frames. The final payload digest must match before saving.
 
 ## Test a camera or saved image
 
@@ -54,7 +62,7 @@ Use the [capture guide](CAPTURES.md) for the three-photo experiment, manifest, C
 | 2 | 4 | 1,496 bytes |
 | 3 | 8 | 2,260 bytes |
 
-Capacity accounts for metadata and error correction. Each frame uses a 112 × 112 grid, corner markers and colour calibration strips. An empty payload still produces one frame. All frames are required. Exact duplicates are accepted. Mixed transfers and corrupted images fail verification.
+Capacity accounts for metadata and error correction. Each frame uses a 112 × 112 grid, corner markers and colour calibration strips. An empty payload still produces one frame. All data must be received or reconstructed. Exact duplicates are accepted. Mixed transfers and corrupted images fail verification.
 
 The batch CLI exports up to 2,048 frames and reads a single directory of up to 4,096 PNGs. Use 8-bit non-interlaced RGB or RGBA PNG, up to 5 megapixels and 32 MiB each. Browser import accepts still formats supported by the browser. The byte API caps payloads at 16 MiB plus 48 bytes. Filenames and timestamps are separate. Rename the output with its original extension.
 
@@ -76,7 +84,7 @@ async function roundTrip(bytes) {
 }
 ~~~
 
-Each image has width, height and a Uint8ClampedArray named data in row-major RGBA order. Render frames lazily to avoid keeping a large stack in memory. For a batch, `await glyph.decode(images)` accepts an iterable or async iterable of images. For partial reception, Assembly.add returns null until all frames are verified.
+Each image has width, height and a Uint8ClampedArray named data in row-major RGBA order. Render frames lazily to avoid keeping a large stack in memory. For a batch, `await glyph.decode(images)` accepts an iterable or async iterable of images. For partial reception, Assembly.add returns null until the complete payload is verified.
 
 To combine both projects, check them out side by side and run `node examples/with-core.cjs ../CauliCore`. For older CauliCast 0.2 images, the recovered file is an FC1 capsule. Open it in CauliCore to restore its contents.
 
