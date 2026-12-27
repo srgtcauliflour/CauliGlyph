@@ -44,10 +44,26 @@ async function test(){
       // Removing all data leaves four valid markers and both swatch rows.
       original.data.fill(255,4*original.width*56,4*original.width*396);
       const blank=glyph.inspectOptical(original);
-      assert.equal(blank.diagnostics.pass,'colour');
+      assert.equal(blank.diagnostics.pass,'aligned');
       assert.equal(blank.frame,null);
     }
   }
   console.log('PASS 12 colour retries across three depths and four rotations, 12 erased frames rejected');
+  // Bow the data lattice while leaving its four corner markers fixed.
+  const bytes=Buffer.from('Local grid alignment regression');
+  const tx=await glyph.encode(bytes,{depth:3});
+  const {width:w,data}=tx.frame(0,6);
+  const warped=new Uint8ClampedArray(data.length);
+  for(let y=0;y<w;y++)for(let x=0;x<w;x++){
+    const bend=Math.sin(Math.PI*x/w)*Math.sin(Math.PI*y/w);
+    const p=4*((y+Math.round(4*bend))*w+x-Math.round(3*bend));
+    warped.set(data.subarray(p,p+4),4*(y*w+x));
+  }
+  const image={width:w,height:w,data:warped};
+  assert.equal(glyph.inspectOptical(image,{recovery:false}).frame,null);
+  const result=glyph.inspectOptical(image);
+  assert.equal(result.diagnostics.pass,'aligned');
+  assert.deepEqual(Buffer.from(await new glyph.Assembly().add(result.frame)),bytes);
+  console.log('PASS local alignment of curved eight-colour lattice');
 }
 test().catch(e=>{console.error(e);process.exitCode=1});

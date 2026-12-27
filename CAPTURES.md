@@ -66,9 +66,9 @@ The diagnostic stage is input, markers, projection, sampling, calibration, corre
 
 ## Bounded retries
 
-Only after a full unsuccessful standard scan at an estimated 1.25–2.75 pixels per cell, the reader refines the four ring centres by weighting local darkness. It applies a regularised inverse blur filter to a bounded copy of the marker region. The retry uses the same orientations, depth limits, correction, header, bounds and CRC checks. Assembly still verifies the final digest. The input pixels and encoder are unchanged. A frame has at most two passes, four orientations and three depth candidates per orientation.
+Only after a full unsuccessful standard scan at an estimated 1.25–2.75 pixels per cell, the reader refines the four ring centres by weighting local darkness. It applies a regularised inverse blur filter to a bounded copy of the marker region. The retry uses the same orientations, depth limits, correction, header, bounds and CRC checks. Assembly still verifies the final digest. The input pixels and encoder are unchanged. A low-resolution frame has at most two passes, four orientations and three depth candidates per orientation.
 
-Above 2.75 pixels per cell, a failed standard scan takes a different retry called `colour`. Large swatches and small cells can photograph differently. The retry starts from the strip labels, then fits one RGB mean per symbol in each of five 17-row bands. It reclassifies samples by nearest mean at most twice per band, stopping on stable labels or insufficient support (fewer than 16 samples of any active colour). It fits each depth and orientation separately. Successful standard reads bypass both retries. Neither retry uses reference bytes or relaxes validation.
+Above 2.75 pixels per cell, a failed standard scan takes a different retry called `colour`. Large swatches and small cells can photograph differently. The retry starts from the strip labels, then fits one RGB mean per symbol in each of five 17-row bands. It reclassifies samples by nearest mean at most twice per band, stopping on stable labels or insufficient support (fewer than 16 samples of any active colour). It fits each depth and orientation separately. Successful standard reads bypass all retries. No retry uses reference bytes or relaxes validation.
 
 Use `glyph.inspectOptical(image,{recovery:false})` or `--standard-only` for the original path. The JSON records each attempt's pass. The summary counts unique accepted frames from the second pass under Recovered. A failed retry can still have unsuccessful earlier attempts at different stages.
 
@@ -111,3 +111,7 @@ All 24 standard failures reached correction at 1.68–1.69 estimated pixels per 
 | 0.28 | 0/36 | 24/36 | 12 |
 
 All 36 deliberately obscured images were rejected. The strongest blur caused nine failures at depth 3, two at depth 2 and one at depth 1. These simulations share a warp and blur model. There are no physical throughput measurements yet.
+
+### Local grid alignment
+
+At four or more pixels per cell, if both previous passes fail, the `aligned` pass estimates local offsets in a 6 × 5 array of tiles. For each axis it measures edge strength at eight positions within a cell across multiple cells. The phase of the first harmonic gives the local centre offset. Unwrap neighbouring phases and interpolate offsets across the grid before adaptive colour classification. Calibration strips retain their original projection. The maximum is three passes × four rotations × three depths. Disable recovery for standard-only comparisons.

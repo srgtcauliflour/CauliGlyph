@@ -265,6 +265,7 @@ $('scan').onclick=()=>busy(async()=>{
     if(lastEvent.pixelsPerCell)summary.push(lastEvent.pixelsPerCell.toFixed(2)+' px/cell');
     if(lastEvent.pass==='recovery')summary.push('Low-resolution retry');
     if(lastEvent.pass==='colour')summary.push('Adaptive colour retry');
+    if(lastEvent.pass==='aligned')summary.push('Local grid alignment');
     $('summary').textContent=summary.join(' · ');
     $('stats').hidden=false;$('capture').hidden=!replayCanvas;
   }

@@ -286,3 +286,9 @@ The unchanged CC1 receiver recovered all 7,396 bytes from a 13.33-second portrai
 Both native failures were at symbol transitions. All rejected views reached error correction. The recording includes a long hold on the last symbol. These counts describe repeated views in one recording, not independent transfers or live device throughput. Keep the footage private.
 
 Next test eight colours at original camera resolution. The reference MP4 passed a digital round trip with five symbols, one second each, repeated twice. Recreate the payload as UTF-8 with the literal prefix `CauliGlyph eight-colour optical transfer test.` followed by one LF and 1,120 copies of `0123456789` with no trailing newline. Expect 11,247 bytes and SHA-256 `917a9db0062b3f1d8b636c888b676ecdd25596079a6f1d9688683130b085ac4f`.
+
+## 15. Eight-colour camera replay and local alignment
+
+All 389 native views located markers and failed correction before the change. Local grid alignment (see CAPTURES.md) recovered 388/389 views at approximately 6.3 pixels per cell. The sole rejection was at zero-based frame 82 during a symbol transition. The fifth required symbol arrived at frame 143 (4.767 seconds into the recording). All 11,247 bytes matched the section 14 reference and SHA-256. No encoder change. The 512 × 910 resampling at roughly three pixels per cell still failed all 389 views, below the new pass threshold. This recording informed development. Validate on fresh footage before estimating reliability. No private camera files are tracked.
+
+Next compare ten eight-colour symbols at two symbols per second, repeated twice. Concatenate raw SHA-256 digests of UTF-8 strings formed from `CauliGlyph-2fps-` plus the decimal integers 0 through 699 in order without zero padding or newlines. Expect 22,400 bytes with SHA-256 `d1788f5ae1083ff0acad23cbbe2d962101d0f43bbae3418832838c9ec637297b`. The MP4 verified digitally. Physical testing remains open.

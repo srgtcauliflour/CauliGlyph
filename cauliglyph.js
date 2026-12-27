@@ -296,6 +296,10 @@ function readFrame(image,diag,recovery=true){
   }else if(recovery&&pitch>2.75){
     const restored=scanFrame(image,points,diag,'colour');
     if(restored)return restored;
+    if(pitch>=4){
+      const aligned=scanFrame(image,points,diag,'aligned');
+      if(aligned)return aligned;
+    }
   }
   if(diag){
     // Report the furthest validated candidate, never the last guess by default.
@@ -338,11 +342,49 @@ function adaptColours(samples,values,depth){
     }
   }
 }
+// Estimate the local cell centres from periodic edge strength. Camera
+// distortion can bend the grid between the four registration marks.
+function alignGrid(project,data,w,h){
+  const nx=6,ny=5,offsets=[];
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    const pair=[];
+    for(let axis=0;axis<2;axis++){
+      let a=0,b=0;
+      for(let k=0;k<8;k++){
+        const phase=k/8;
+        let energy=0;
+        for(let y=0;y<17;y+=2)for(let x=0;x<16;x+=2){
+          const u=8.5+16*i+x,v=14.5+17*j+y;
+          const [l,t]=axis?project(u,v+phase-.16):project(u+phase-.16,v);
+          const [r,d]=axis?project(u,v+phase+.16):project(u+phase+.16,v);
+          if(Math.min(l,r,t,d)<0||Math.max(l,r)>=w||Math.max(t,d)>=h)continue;
+          const p=4*(Math.floor(t)*w+Math.floor(l)),q=4*(Math.floor(d)*w+Math.floor(r));
+          for(let c=0;c<3;c++)energy+=(data[p+c]-data[q+c])**2;
+        }
+        a-=energy*Math.cos(2*Math.PI*phase);
+        b-=energy*Math.sin(2*Math.PI*phase);
+      }
+      let delta=Math.atan2(b,a)/(2*Math.PI);
+      const near=j?offsets[(j-1)*nx+i]:i?offsets[i-1]:null;
+      if(near)delta+=Math.round(near[axis]-delta);
+      pair.push(delta);
+    }
+    offsets.push(pair);
+  }
+  return (x,y)=>{
+    const u=(x-16)/16,v=(y-22.5)/17;
+    const i=Math.max(0,Math.min(nx-2,Math.floor(u))),j=Math.max(0,Math.min(ny-2,Math.floor(v)));
+    const p=i+nx*j,f=u-i,g=v-j;
+    const shift=c=>(1-g)*((1-f)*offsets[p][c]+f*offsets[p+1][c])+
+      g*((1-f)*offsets[p+nx][c]+f*offsets[p+nx+1][c]);
+    return project(x+shift(0),y+shift(1));
+  };
+}
 function scanFrame({width:w,height:h,data},points,diag,pass){
   if(diag)diag.pass=pass;
   for(let turn=0;turn<4;turn++){
     if(diag)diag.stage='projection';
-    const project=projection(points);
+    let project=projection(points);
     if(diag)diag.stage='sampling';
     function sample(x,y){
       const v=[0,0,0];
@@ -357,8 +399,9 @@ function scanFrame({width:w,height:h,data},points,diag,pass){
     const contrast=top[1].reduce((s,c,i)=>s+c-top[0][i],0);
     if(diag)diag.orientations.push({pass,turn,contrast});
     if(contrast>130){
+      if(pass==='aligned')project=alignGrid(project,data,w,h);
       const values=[null,new Uint8Array(8160),new Uint8Array(8160),new Uint8Array(8160)];
-      const samples=pass==='colour'?new Float32Array(8160*3):null;
+      const samples=(pass==='colour'||pass==='aligned')?new Float32Array(8160*3):null;
       for(let y=0,n=0;y<85;y++){
         const f=(y+4)/91,palette=top.map((v,k)=>v.map((c,i)=>c*(1-f)+bottom[k][i]*f));
         for(let x=0;x<96;x++){

@@ -40,6 +40,8 @@ Run `node tools/capture.cjs generate captures` to create and verify 21 determini
 
 The first three photographs of a screen verified at 2, 4 and 8 colours. The eight-colour frame required a second pass that estimates colours from the data cells in horizontal bands. These are individual still-image results. Physical live scanning and sustained transfer speed remain untested.
 
+Offline replays of individual full-resolution phone recordings recovered five symbols at each of two, four and eight colours. The eight-colour test recovered 11,247 bytes after local grid alignment. Keep the original recording resolution. See [the handoff](HANDOFF.md) for scope and limitations.
+
 Use the [capture guide](CAPTURES.md) for the three-photo experiment, manifest, CLI replay, diagnostics API and measured synthetic results. No images are exported automatically.
 
 ## Capacity

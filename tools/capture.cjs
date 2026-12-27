@@ -133,7 +133,7 @@ function summarise(runs){
     for(const e of r.events){
       if(e.stage==='accepted'){
         accepted++;
-        if(e.pass==='recovery'||e.pass==='colour')recovered++;
+        if(e.pass==='recovery'||e.pass==='colour'||e.pass==='aligned')recovered++;
       }
       else if(e.stage==='duplicate')duplicates++;
       else failures.set(e.stage,(failures.get(e.stage)||0)+1);
