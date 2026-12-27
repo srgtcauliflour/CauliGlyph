@@ -270,7 +270,16 @@ function readFrame(image,diag,recovery=true){
   // Bright screens and lifted video shadows can put black rings above 68.
   // Retry only when the first pass could not populate all four quadrants.
   let points=markers(image,diag,68);
-  if(!points&&recovery)points=markers(image,diag,115);
+  if(!points&&recovery){
+    // A data patch can resemble a missing ring. Compare the weakest corner
+    // in each complete set before selecting a brighter threshold.
+    const mid={},high={};
+    const a=markers(image,mid,115),b=markers(image,high,160);
+    const worst=d=>Math.max(...d.markers.map(m=>m.score));
+    const useHigh=!a||(b&&worst(high)<worst(mid));
+    points=useHigh?b:a;
+    if(diag)Object.assign(diag,useHigh?high:mid);
+  }
   check(points,'Could not locate the four corners. Centre the entire frame against a plain background.');
   // Adjacent marker centres are 100 cells apart. Average all four edges.
   const pitch=points.reduce((sum,[x,y],i)=>{

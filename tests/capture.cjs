@@ -32,6 +32,14 @@ async function test(){
   const retry=glyph.inspectOptical(bright);
   assert.equal(retry.diagnostics.markerThreshold,115);
   assert.deepEqual(retry.frame,frame);
+  // A single washed-out corner must trigger the final marker pass.
+  for(let y=98*8;y<112*8;y++)for(let x=98*8;x<112*8;x++){
+    const p=(y*golden.width+x)*4;
+    if(raised[p]===96)raised[p]=raised[p+1]=raised[p+2]=140;
+  }
+  const lifted=glyph.inspectOptical(bright);
+  assert.equal(lifted.diagnostics.markerThreshold,160);
+  assert.deepEqual(lifted.frame,frame);
   golden.data.fill(255);
   const blank=glyph.inspectOptical(golden);
   assert.equal(blank.frame,null);

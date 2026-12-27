@@ -267,3 +267,9 @@ A 7.47-second 512 × 910 recording contained 224 video frames at 30 fps. The dis
 **Play demo** now starts enlarged playback and indicates Playing or Paused. Confirm the frame number advances before recording. Keep the entire target in view, use the original video resolution, and compare fresh captures at several distances. Use the standard-only setting for comparisons with both the marker and optical retries disabled.
 
 A second private recording of the five-frame MP4 contained 261 views at 512 × 910 and 30 fps. All failed marker detection before the change. With the fallback, 261/261 located the four markers at roughly 3.1 pixels per cell and 0/261 passed error correction. Comparison with the known rendered targets suggested 5, 3, 4, 1, 2, 5 in order, consistent with joining playback partway through. This comparison requires prior knowledge and does not count as a decode. Next compare a lower-depth recording and a full-resolution copy of the same eight-colour video.
+
+## 13. Two-colour recording verified
+
+An offline FFmpeg replay of a 1080 × 1920, 30 fps recording used the same centred square as the browser. The original receiver missed the lower-right ring. On incomplete marker detection at 68, compare sets at 115 and 160 and prefer the complete set with the lower worst corner score. This catches a washed-out corner even when a data patch passes the earlier ring test. The wire format is unchanged.
+
+The revised receiver decoded 386/392 views, including all five distinct frames. The final required frame first appeared at 4.933 s of recording time. All 3,245 bytes matched the original and its SHA-256. A 512 × 910 resampling of this same recording also verified 386/392. The six rejected views occurred around symbol changes. This is offline replay of one capture, not measured live throughput. No camera footage is committed. Next compare four colours with matched framing and dwell time.
