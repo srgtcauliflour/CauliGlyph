@@ -65,5 +65,21 @@ async function test(){
   assert.equal(result.diagnostics.pass,'aligned');
   assert.deepEqual(Buffer.from(await new glyph.Assembly().add(result.frame)),bytes);
   console.log('PASS local alignment of curved eight-colour lattice');
+  // Mix neighbouring chroma more strongly than luminance, as in a
+  // low-resolution video pipeline. Keep both calibration strips intact.
+  const mixed=data.slice();
+  for(let y=14*6;y<99*6;y++)for(let x=8*6;x<104*6;x++){
+    const p=4*(y*w+x);
+    const delta=[0,1,2].map(c=>
+      (data[p-24+c]+data[p+24+c]+data[p-24*w+c]+data[p+24*w+c])/4-data[p+c]);
+    const light=.21*delta[0]+.72*delta[1]+.07*delta[2];
+    for(let c=0;c<3;c++)mixed[p+c]+=.54*(delta[c]-light)+.1*light;
+  }
+  const blurred={width:w,height:w,data:mixed};
+  const recovered=glyph.inspectOptical(blurred);
+  assert.equal(recovered.diagnostics.pass,'sharpened');
+  assert.equal(glyph.inspectOptical(blurred,{recovery:false}).frame,null);
+  assert.deepEqual(Buffer.from(await glyph.decode([blurred])),bytes);
+  console.log('PASS eight-colour neighbour bleed recovery');
 }
 test().catch(e=>{console.error(e);process.exitCode=1});

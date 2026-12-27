@@ -310,15 +310,30 @@ function readFrame(image,diag,recovery=true){
   }
   throw Error('Frame failed error correction. Try a sharper image or a lower colour depth.');
 }
+// Use the pooled within-colour covariance of one band. The diagonal
+// floor keeps the distance well defined for nearly flat colours.
+function colourMetric(samples,values,means,start,end){
+  let a=10,b=0,c=0,d=10,e=0,f=10;
+  for(let i=start;i<end;i++){
+    const k=3*values[i],x=samples[3*i]-means[k],
+      y=samples[3*i+1]-means[k+1],z=samples[3*i+2]-means[k+2];
+    const n=end-start;
+    a+=x*x/n;b+=x*y/n;c+=x*z/n;d+=y*y/n;e+=y*z/n;f+=z*z/n;
+  }
+  // The common positive determinant does not affect the nearest mean.
+  const xx=d*f-e*e,yy=a*f-c*c,zz=a*d-b*b,
+    xy=2*(c*e-b*f),xz=2*(b*e-c*d),yz=2*(b*c-a*e);
+  return (x,y,z)=>xx*x*x+yy*y*y+zz*z*z+xy*x*y+xz*x*z+yz*y*z;
+}
 // On a photographed display the small cells may look quite different from
 // the large swatches. Start with the strip labels, then estimate a local
 // colour for each symbol in five horizontal bands. Never reuse a palette
 // across depths, orientations or frames.
-function adaptColours(samples,values,depth){
-  const colours=1<<depth,band=17*96;
+function adaptColours(samples,values,depth,weighted=false,band=17*96){
+  const colours=1<<depth;
   for(let start=0;start<values.length;start+=band){
     const end=start+band;
-    for(let round=0;round<2;round++){
+    for(let round=0;round<(weighted?4:2);round++){
       const sums=new Float64Array(3*colours),counts=new Uint16Array(colours);
       for(let i=start;i<end;i++){
         const label=values[i];
@@ -328,12 +343,13 @@ function adaptColours(samples,values,depth){
       // Keep the original decisions if even one colour is poorly supported.
       if(counts.some(n=>n<16))break;
       for(let k=0;k<colours;k++)for(let c=0;c<3;c++)sums[3*k+c]/=counts[k];
+      const distance=weighted?colourMetric(samples,values,sums,start,end):null;
       let changed=false;
       for(let i=start;i<end;i++){
         let score=Infinity,chosen=values[i];
         for(let k=0;k<colours;k++){
-          const e=(samples[3*i]-sums[3*k])**2+(samples[3*i+1]-sums[3*k+1])**2+
-            (samples[3*i+2]-sums[3*k+2])**2;
+          const x=samples[3*i]-sums[3*k],y=samples[3*i+1]-sums[3*k+1],z=samples[3*i+2]-sums[3*k+2];
+          const e=distance?distance(x,y,z):x*x+y*y+z*z;
           if(e<score){score=e;chosen=k}
         }
         if(values[i]!==chosen){changed=true;values[i]=chosen}
@@ -380,6 +396,23 @@ function alignGrid(project,data,w,h){
     return project(x+shift(0),y+shift(1));
   };
 }
+// Video chroma subsampling can blend adjacent cells even with good
+// luminance edges. Sharpen the colour differences more than brightness.
+function sharpenGrid(samples){
+  const out=new Float32Array(samples.length);
+  for(let i=0;i<8160;i++){
+    const p=3*i,l=i%96?p-3:p,r=i%96===95?p:p+3;
+    const u=i<96?p:p-288,d=i>=8064?p:p+288;
+    let y=0;
+    for(let c=0;c<3;c++){
+      const diff=samples[p+c]-(samples[l+c]+samples[r+c]+samples[u+c]+samples[d+c])/4;
+      out[p+c]=diff;
+      y+=diff*(c===0 ? .21 : c===1 ? .72 : .07);
+    }
+    for(let c=0;c<3;c++)out[p+c]=samples[p+c]+1.5*(out[p+c]-y)+.1*y;
+  }
+  return out;
+}
 function scanFrame({width:w,height:h,data},points,diag,pass){
   if(diag)diag.pass=pass;
   for(let turn=0;turn<4;turn++){
@@ -422,6 +455,19 @@ function scanFrame({width:w,height:h,data},points,diag,pass){
         if(diag)diag.attempts.push(attempt);
         if(samples)adaptColours(samples,values[depth],depth);
         try{return frameData(values[depth],depth,attempt)}catch{}
+        if(pass==='aligned'&&depth===3){
+          const sharp=sharpenGrid(samples);
+          // Seed weak bands from all cells before fitting local colours.
+          adaptColours(sharp,values[depth],depth,true,values[depth].length);
+          adaptColours(sharp,values[depth],depth,true);
+          const retry=diag&&{...attempt,pass:'sharpened',blockRepairs:[]};
+          if(diag)diag.attempts.push(retry);
+          try{
+            const frame=frameData(values[depth],depth,retry);
+            if(diag)diag.pass='sharpened';
+            return frame;
+          }catch{}
+        }
       }
     }
     points.push(points.shift());

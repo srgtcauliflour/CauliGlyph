@@ -42,6 +42,8 @@ The first three photographs of a screen verified at 2, 4 and 8 colours. The eigh
 
 Offline replays of individual full-resolution phone recordings recovered five symbols at each of two, four and eight colours. The eight-colour test recovered 11,247 bytes after local grid alignment. Keep the original recording resolution. See [the handoff](HANDOFF.md) for scope and limitations.
 
+A later four-symbol-per-second recording recovered 44,800 bytes independently in both loops using the colour bleed retry. This is a recorded-video result. Live throughput remains unmeasured.
+
 Use the [capture guide](CAPTURES.md) for the three-photo experiment, manifest, CLI replay, diagnostics API and measured synthetic results. No images are exported automatically.
 
 ## Capacity

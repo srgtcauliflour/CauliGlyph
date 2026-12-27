@@ -29,7 +29,7 @@ async function verify(image,expected,event){
   const hash=Array.from(await CauliGlyph.sha(bytes),b=>b.toString(16).padStart(2,'0')).join('');
   if(hash!==expected.sha256)return 'The photo did not match the test payload.';
   event.stage='verified';
-  const pass={standard:'first pass',recovery:'low-resolution retry',colour:'adaptive colour retry',aligned:'local grid alignment'};
+  const pass={standard:'first pass',recovery:'low-resolution retry',colour:'adaptive colour retry',aligned:'local grid alignment',sharpened:'colour bleed recovery'};
   return 'Verified '+bytes.length.toLocaleString('en-AU')+' bytes · '+frame.repairs+' corrected · '+
     diagnostics.pixelsPerCell.toFixed(2)+' px/cell · '+pass[diagnostics.pass];
 }
