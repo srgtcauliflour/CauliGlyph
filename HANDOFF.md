@@ -14,7 +14,7 @@ Someone selects an arbitrary file on a disconnected device. The device displays 
 
 The long-term research direction is to use **colour, geometry and time** together. Colour can carry multiple bits in one cell. Geometry determines how accurately a reader finds and samples cells. Time can carry additional independent data and recovery information. A design succeeds when people recover more verified bytes in less time on the hardware they own.
 
-**The best next step is a larger independent real-camera baseline for today's CC1 frames.** Keep the current format readable. Learn whether focus, marker detection, colour classification, motion or incomplete capture costs the most transfers before adding more colours.
+**The best next step is a larger independent real-camera baseline for today's CC1 frames.** Keep the current format readable. Learn whether focus, marker detection, colour classification, motion or incomplete capture costs the most transfers before expanding the palette beyond eight colours.
 
 | If you are resuming work on… | Read first |
 |---|---|
@@ -272,4 +272,17 @@ A second private recording of the five-frame MP4 contained 261 views at 512 × 9
 
 An offline FFmpeg replay of a 1080 × 1920, 30 fps recording used the same centred square as the browser. The original receiver missed the lower-right ring. On incomplete marker detection at 68, compare sets at 115 and 160 and prefer the complete set with the lower worst corner score. This catches a washed-out corner even when a data patch passes the earlier ring test. The wire format is unchanged.
 
-The revised receiver decoded 386/392 views, including all five distinct frames. The final required frame first appeared at 4.933 s of recording time. All 3,245 bytes matched the original and its SHA-256. A 512 × 910 resampling of this same recording also verified 386/392. The six rejected views occurred around symbol changes. This is offline replay of one capture, not measured live throughput. No camera footage is committed. Next compare four colours with matched framing and dwell time.
+The revised receiver decoded 386/392 views, including all five distinct frames. The final required frame first appeared at 4.933 s of recording time. All 3,245 bytes matched the original and its SHA-256. A 512 × 910 resampling of this same recording also verified 386/392. The six rejected views occurred around symbol changes. This is offline replay of one capture, not measured live throughput. No camera footage is committed.
+
+## 14. Four-colour recording verified
+
+The unchanged CC1 receiver recovered all 7,396 bytes from a 13.33-second portrait HEVC recording at 30 fps. The five distinct symbols first decoded at 0.000, 1.733, 2.767, 3.733 and 4.733 seconds. The assembled bytes matched the source byte for byte and by SHA-256 in both replays.
+
+| Input before centred square crop | Standard pass | Additional colour retry successes | Total decoded |
+| --- | ---: | ---: | ---: |
+| 1080 × 1920 | 360 | 38 | 398/400 |
+| Same recording resampled to 512 × 910 | 204 | 140 | 344/400 |
+
+Both native failures were at symbol transitions. All rejected views reached error correction. The recording includes a long hold on the last symbol. These counts describe repeated views in one recording, not independent transfers or live device throughput. Keep the footage private.
+
+Next test eight colours at original camera resolution. The reference MP4 passed a digital round trip with five symbols, one second each, repeated twice. Recreate the payload as UTF-8 with the literal prefix `CauliGlyph eight-colour optical transfer test.` followed by one LF and 1,120 copies of `0123456789` with no trailing newline. Expect 11,247 bytes and SHA-256 `917a9db0062b3f1d8b636c888b676ecdd25596079a6f1d9688683130b085ac4f`.
